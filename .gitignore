@@ -9,3 +9,8 @@ dist-tests/
 coverage/
 tmp/
 __pycache__/
+
+# Cloudflare Worker local config/cache
+worker/wrangler.toml
+worker/worker-configuration.d.ts
+worker/.wrangler/

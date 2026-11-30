@@ -1,0 +1,12 @@
+name = "boat-catalog-cdn"
+main = "src/index.ts"
+compatibility_date = "2026-11-30"
+workers_dev = true
+preview_urls = false
+
+# Set CLOUDFLARE_ACCOUNT_ID in your environment or uncomment below:
+# account_id = "your-cloudflare-account-id"
+
+[[r2_buckets]]
+binding = "CATALOG_BUCKET"
+bucket_name = "boat-catalog-data"
