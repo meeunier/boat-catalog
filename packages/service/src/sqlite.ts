@@ -70,6 +70,14 @@ const VARIANT_COLUMNS = VARIANT_SCALAR_FIELDS.filter((field) => field !== 'id');
 const PUBLIC_BUILDER_KEYS = new Set(Object.keys(BUILDER_FIELDS));
 const PUBLIC_MODEL_KEYS = new Set(Object.keys(MODEL_FIELDS));
 const PUBLIC_VARIANT_KEYS = new Set(Object.keys(VARIANT_FIELDS));
+const PUBLIC_SNAPSHOT_MAKE_KEYS = ['id', 'name', 'aliases', 'mic_codes', 'country', 'status'] as const;
+const PUBLIC_SNAPSHOT_VARIANT_KEYS = ['id', 'name', 'variant_type', 'first_year', 'last_year', 'prefill_holds'] as const;
+const PUBLIC_SNAPSHOT_MODEL_KEYS = [
+  'id', 'make_id', 'family', 'model', 'full_name', 'aliases', 'vessel_type',
+  'hull_configuration', 'first_year', 'last_year', 'prefill_holds', 'prominence',
+  'group_id', 'group_label',
+] as const;
+const PUBLIC_REDIRECT_KEYS = ['entity', 'old_id', 'new_id', 'reason', 'redirected_at'] as const;
 
 function present<T>(value: T | null | undefined): value is T {
   return value !== null && value !== undefined;
@@ -145,11 +153,76 @@ export function sanitizeDetailModel(model: DetailModel): DetailModel {
   return out as unknown as DetailModel;
 }
 
+function pickKeys<T extends object>(record: T, keys: readonly string[]): Record<string, unknown> {
+  const src = record as unknown as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (src[key] !== undefined) out[key] = src[key];
+  }
+  return out;
+}
+
+function sanitizeSnapshotDimensions(dims: SnapshotDimensions): SnapshotDimensions {
+  return pickKeys(dims, SNAPSHOT_DIMENSION_FIELDS) as SnapshotDimensions;
+}
+
+function sanitizeSnapshotVariant(variant: SnapshotVariant): SnapshotVariant {
+  return {
+    ...(pickKeys(variant, PUBLIC_SNAPSHOT_VARIANT_KEYS) as Omit<SnapshotVariant, 'dims'>),
+    dims: sanitizeSnapshotDimensions(variant.dims ?? {}),
+  };
+}
+
+function sanitizeRedirect(redirect: IdRedirect): IdRedirect {
+  return pickKeys(redirect, PUBLIC_REDIRECT_KEYS) as unknown as IdRedirect;
+}
+
+/** Rebuild a client snapshot strictly from public schema allowlists at every level. */
+export function sanitizeSnapshot(snapshot: CatalogSnapshotV1): CatalogSnapshotV1 {
+  return {
+    format: snapshot.format,
+    version: snapshot.version,
+    catalog_version: snapshot.catalog_version,
+    generated_at: snapshot.generated_at,
+    makes: snapshot.makes.map((make) => pickKeys(make, PUBLIC_SNAPSHOT_MAKE_KEYS) as unknown as SnapshotMake),
+    models: snapshot.models.map((model) => {
+      const base = pickKeys(model, PUBLIC_SNAPSHOT_MODEL_KEYS);
+      base.dims = sanitizeSnapshotDimensions(model.dims ?? {});
+      if (model.variants !== undefined) {
+        base.variants = model.variants.map(sanitizeSnapshotVariant);
+      }
+      return base as unknown as SnapshotModel;
+    }),
+    redirects: snapshot.redirects.map(sanitizeRedirect),
+  };
+}
+
+/** Rebuild a details archive strictly from public schema allowlists at every level. */
+export function sanitizeDetails(details: CatalogDetailsV1): CatalogDetailsV1 {
+  const makes: CatalogDetailsV1['makes'] = {};
+  for (const [id, make] of Object.entries(details.makes)) {
+    makes[id] = sanitizeBuilder(make);
+  }
+  const models: CatalogDetailsV1['models'] = {};
+  for (const [id, model] of Object.entries(details.models)) {
+    models[id] = sanitizeDetailModel(model);
+  }
+  return {
+    format: details.format,
+    version: details.version,
+    catalog_version: details.catalog_version,
+    generated_at: details.generated_at,
+    makes,
+    models,
+    ...(details.redirects !== undefined ? { redirects: details.redirects.map(sanitizeRedirect) } : {}),
+  };
+}
+
 /** Keep only public manifest fields (strip any non-public internal metadata). */
 export function sanitizeManifest(manifest: ManifestV1 | Record<string, unknown>): Record<string, unknown> {
   const m = manifest as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  for (const key of ['format', 'version', 'schema_version', 'catalog_version', 'generated_at', 'content_hash', 'note', 'artifacts']) {
+  for (const key of ['format', 'version', 'schema_version', 'catalog_version', 'generated_at', 'content_hash', 'export_sha256', 'release_path', 'note', 'artifacts']) {
     if (m[key] !== undefined) out[key] = m[key];
   }
   if (m.counts && typeof m.counts === 'object' && !Array.isArray(m.counts)) {

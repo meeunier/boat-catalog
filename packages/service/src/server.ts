@@ -155,16 +155,33 @@ export function createRequestHandler(release: LoadedRelease, options: Pick<Servi
   }
 
   function sendArtifact(req: IncomingMessage, res: ServerResponse, url: URL, artifact: Artifact, decode: boolean): void {
-    // Decoded JSON has two representations (gzip-encoded and identity), each with its own
-    // strong ETag; the `.gz` and SQLite downloads have one. All bodies are pinned buffers.
+    // Decoded JSON supports three representations (br, gzip, identity), each with its own
+    // strong ETag; raw `.gz`, `.br` and SQLite downloads have one. All bodies are pinned buffers.
     const header = req.headers['accept-encoding'];
-    const gzip = decode && encodingQuality(header, 'gzip') > 0 && encodingQuality(header, 'gzip') >= encodingQuality(header, 'identity');
-    const body = decode && !gzip ? artifact.decoded! : artifact.body;
-    const hash = decode && !gzip ? artifact.decodedSha256 ?? sha256(body) : artifact.sha256;
+    let encoding: 'br' | 'gzip' | null = null;
+    let body = artifact.body;
+    let hash = artifact.sha256;
+    if (decode) {
+      const brQ = artifact.brotli ? encodingQuality(header, 'br') : 0;
+      const gzipQ = encodingQuality(header, 'gzip');
+      const identityQ = encodingQuality(header, 'identity');
+      if (brQ > 0 && brQ >= gzipQ && brQ >= identityQ) {
+        encoding = 'br';
+        body = artifact.brotli!;
+        hash = artifact.brotliSha256 ?? sha256(body);
+      } else if (gzipQ > 0 && gzipQ >= identityQ) {
+        encoding = 'gzip';
+        body = artifact.body;
+        hash = artifact.sha256;
+      } else {
+        body = artifact.decoded!;
+        hash = artifact.decodedSha256 ?? sha256(body);
+      }
+    }
     const etag = `"${hash}"`;
     // Immutable only for a URL pinned to the exact bytes served: `?v=` must equal the SHA-256 of
     // this representation (its ETag value). A catalog version does not pin bytes: a database-only
-    // service rebuilds the JSON snapshots, and gzip and identity bodies differ.
+    // service rebuilds the JSON snapshots, and br, gzip and identity bodies differ.
     const immutable = url.searchParams.get('v') === hash;
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', immutable ? IMMUTABLE_CACHE : SNAPSHOT_CACHE);
@@ -177,7 +194,7 @@ export function createRequestHandler(release: LoadedRelease, options: Pick<Servi
     res.statusCode = 200;
     if (decode) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      if (gzip) res.setHeader('Content-Encoding', 'gzip');
+      if (encoding) res.setHeader('Content-Encoding', encoding);
     } else {
       res.setHeader('Content-Type', artifact.contentType);
       res.setHeader('Content-Disposition', `attachment; filename="${artifact.name}"`);

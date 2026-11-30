@@ -21,6 +21,7 @@
     "@boat-catalog/search": "0.1.0"
   },
   "bin": {
-    "boat-catalog-service": "./dist/bin.js"
+    "boat-catalog-service": "./dist/bin.js",
+    "boat-catalog-publish": "./dist/publish-bin.js"
   }
 }
