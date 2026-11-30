@@ -19,7 +19,7 @@ Boat Catalog uses versioned static files. See the [deployment guide](docs/deploy
 | [`@boat-catalog/schema`](packages/schema/) | TypeScript types for catalog snapshots, model records and measurement validation. |
 | [`@boat-catalog/service`](packages/service/) | Optional self-hosted HTTP API (`Dockerfile` included) and static R2/CDN release exporter. |
 
-See the [search and HTTP reference](docs/integration.md) for SDK options and endpoints and the [release format](docs/release-format.md) for JSON Schemas and field definitions.
+See the [search and HTTP reference](docs/integration.md) for SDK options and endpoints, the [release format](docs/release-format.md) for JSON Schemas and field definitions, and [CHANGELOG-DATA.md](CHANGELOG-DATA.md) for dataset release history. Complete versioned archives (`release.zip`) are published on [GitHub Releases](https://github.com/meeunier/boat-catalog/releases).
 
 ## Add it to a form (client-side, no server required)
 
