@@ -1,0 +1,28 @@
+{
+  "name": "boat-catalog",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Make and model autocomplete and dimension prefill for boat forms.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "packages/schema",
+    "packages/search",
+    "packages/service"
+  ],
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "tsc -b tsconfig.json && node --test --test-reporter=spec \"dist-tests/**/*.test.js\"",
+    "check": "npm run typecheck && npm test",
+    "clean": "tsc -b tsconfig.json --clean && rm -rf dist-tests",
+    "serve": "node packages/service/dist/bin.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2"
+  }
+}

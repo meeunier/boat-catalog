@@ -1,0 +1,18 @@
+{
+  "description": "decodeHin against catalog.snapshot.json with currentYear 2026. MIC codes in the fixture are synthetic.",
+  "snapshot": "catalog.snapshot.json",
+  "currentYear": 2026,
+  "cases": [
+    { "hin": "ZSR45678D404", "expect": { "valid": true, "format": "current", "mic": "ZSR", "serial": "45678", "productionMonth": 4, "productionYear": 2004, "modelYear": 2004, "make": { "id": "sea-ray", "name": "Sea Ray" } } },
+    { "hin": "zsr 45678 d4 04", "expect": { "valid": true, "normalized": "ZSR45678D404", "make": { "id": "sea-ray", "name": "Sea Ray" } } },
+    { "hin": "US-ZSR45678D404", "expect": { "valid": true, "countryPrefix": "US", "normalized": "ZSR45678D404" } },
+    { "hin": "ZBT00123L899", "expect": { "valid": true, "productionMonth": 12, "productionYear": 1998, "modelYear": 1999, "make": { "id": "beneteau", "name": "Beneteau" } } },
+    { "hin": "ZRT12345A526", "expect": { "valid": true, "productionYear": 2025, "modelYear": 2026, "make": null, "makeCandidates": [{ "id": "cutwater", "name": "Cutwater" }, { "id": "ranger-tugs", "name": "Ranger Tugs" }] } },
+    { "hin": "ZSR45678H908", "expect": { "valid": true, "productionYear": 2009, "modelYear": 2008, "warnings": ["production year 2009 is after model year 2008"] } },
+    { "hin": "QQQ45678C303", "expect": { "valid": true, "mic": "QQQ", "make": null, "makeCandidates": [] } },
+    { "hin": "ZSR45678A950", "expect": { "valid": false, "format": "current", "modelYear": 2050 } },
+    { "hin": "ZSR45678M79A", "expect": { "valid": false, "format": "unsupported", "mic": "ZSR", "make": { "id": "sea-ray", "name": "Sea Ray" } } },
+    { "hin": "ZSR4567", "expect": { "valid": false, "format": "invalid", "normalized": null } },
+    { "hin": "ZSR4567$D404", "expect": { "valid": false, "format": "invalid" } }
+  ]
+}

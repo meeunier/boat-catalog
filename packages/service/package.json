@@ -1,0 +1,26 @@
+{
+  "name": "@boat-catalog/service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stateless boat catalog autocomplete and lookup HTTP service on node:http and node:sqlite.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@boat-catalog/schema": "0.1.0",
+    "@boat-catalog/search": "0.1.0"
+  },
+  "bin": {
+    "boat-catalog-service": "./dist/bin.js"
+  }
+}

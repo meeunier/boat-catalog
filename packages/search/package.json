@@ -1,0 +1,22 @@
+{
+  "name": "@boat-catalog/search",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zero-dependency boat catalog search SDK for browsers, Node and React Native.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@boat-catalog/schema": "0.1.0"
+  }
+}

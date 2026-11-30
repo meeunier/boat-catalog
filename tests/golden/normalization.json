@@ -1,0 +1,25 @@
+{
+  "description": "Retrieval normalisation. tokens = tokenize(input); compact = tokens joined without separators. A decimal point between digits is kept.",
+  "cases": [
+    { "input": "R-31 CB", "tokens": ["r", "31", "cb"], "compact": "r31cb" },
+    { "input": "R31cb", "tokens": ["r", "31", "cb"], "compact": "r31cb" },
+    { "input": "C-28", "tokens": ["c", "28"], "compact": "c28" },
+    { "input": "C28", "tokens": ["c", "28"], "compact": "c28" },
+    { "input": "C-Dory", "tokens": ["c", "dory"], "compact": "cdory" },
+    { "input": "Cdory", "tokens": ["cdory"], "compact": "cdory" },
+    { "input": "Bénéteau", "tokens": ["beneteau"], "compact": "beneteau" },
+    { "input": "BENETEAU", "tokens": ["beneteau"], "compact": "beneteau" },
+    { "input": "45CC", "tokens": ["45", "cc"], "compact": "45cc" },
+    { "input": "45 CC", "tokens": ["45", "cc"], "compact": "45cc" },
+    { "input": "Oceanis 40.1", "tokens": ["oceanis", "40.1"], "compact": "oceanis40.1" },
+    { "input": "Oceanis 401", "tokens": ["oceanis", "401"], "compact": "oceanis401" },
+    { "input": "Sea Ray", "tokens": ["sea", "ray"], "compact": "searay" },
+    { "input": "SeaRay", "tokens": ["searay"], "compact": "searay" },
+    { "input": "  Grand   Banks  42 ", "tokens": ["grand", "banks", "42"], "compact": "grandbanks42" },
+    { "input": "Hallberg-Rassy 34", "tokens": ["hallberg", "rassy", "34"], "compact": "hallbergrassy34" },
+    { "input": "Nauticat 33 Mk.II", "tokens": ["nauticat", "33", "mk", "ii"], "compact": "nauticat33mkii" },
+    { "input": "Bavaria 40.", "tokens": ["bavaria", "40"], "compact": "bavaria40" },
+    { "input": "Grand Soleil 46.3", "tokens": ["grand", "soleil", "46.3"], "compact": "grandsoleil46.3" },
+    { "input": "Ørnvik Æro", "tokens": ["ornvik", "aero"], "compact": "ornvikaero" }
+  ]
+}

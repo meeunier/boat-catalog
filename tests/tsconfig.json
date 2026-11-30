@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../dist-tests",
+    "types": ["node"]
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["golden"],
+  "references": [
+    { "path": "../packages/schema" },
+    { "path": "../packages/search" },
+    { "path": "../packages/service" }
+  ]
+}

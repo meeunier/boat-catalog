@@ -1,0 +1,65 @@
+{
+  "description": "Unit parsing. Lengths return integer millimetres and feet rounded to 2 decimals; null means unparseable or ambiguous.",
+  "length": [
+    { "input": "34' 10\"", "mm": 10617, "ft": 34.83 },
+    { "input": "34'10\"", "mm": 10617, "ft": 34.83 },
+    { "input": "34’ 10”", "mm": 10617, "ft": 34.83 },
+    { "input": "34 ft 10 in", "mm": 10617, "ft": 34.83 },
+    { "input": "34'-10\"", "mm": 10617, "ft": 34.83 },
+    { "input": "34' 10 1/2\"", "mm": 10630, "ft": 34.88 },
+    { "input": "34.83 ft", "mm": 10616, "ft": 34.83 },
+    { "input": "40'", "mm": 12192, "ft": 40 },
+    { "input": "10.62 m", "mm": 10620, "ft": 34.84 },
+    { "input": "10,62 m", "mm": 10620, "ft": 34.84 },
+    { "input": "10,620 m", "mm": 10620, "ft": 34.84 },
+    { "input": "3,45 m", "mm": 3450, "ft": 11.32 },
+    { "input": "3,450 metres", "mm": 3450, "ft": 11.32 },
+    { "input": "1062 cm", "mm": 10620, "ft": 34.84 },
+    { "input": "10,620 mm", "mm": 10620, "ft": 34.84 },
+    { "input": "30 in", "mm": 762, "ft": 2.5 },
+    { "input": "30\"", "mm": 762, "ft": 2.5 },
+    { "input": "approx. 12 ft", "mm": 3658, "ft": 12 },
+    { "input": "34' 14\"", "mm": null },
+    { "input": "34.83", "mm": null },
+    { "input": "", "mm": null }
+  ],
+  "lengthRange": [
+    { "input": "3' 2\" - 5' 11\"", "min": 965, "max": 1803 },
+    { "input": "0.9 m to 1.8 m", "min": 900, "max": 1800 },
+    { "input": "1,200 - 1,850 mm", "min": 1200, "max": 1850 },
+    { "input": "1,20 m - 1,850 m", "min": 1200, "max": 1850 },
+    { "input": "4 - 6 ft", "min": 1219, "max": 1829 },
+    { "input": "5' 2\" (shoal)", "min": 1575, "max": 1575 },
+    { "input": "deep", "min": null }
+  ],
+  "mass": [
+    { "input": "12,500 lbs", "kg": 5670 },
+    { "input": "12,500.5 lbs", "kg": 5670 },
+    { "input": "1,250,000 lbs", "kg": 566990 },
+    { "input": "12500 lb", "kg": 5670 },
+    { "input": "5670 kg", "kg": 5670 },
+    { "input": "5.67 t", "kg": 5670 },
+    { "input": "5.67 tonnes", "kg": 5670 },
+    { "input": "1 long ton", "kg": 1016 },
+    { "input": "6 tons", "kg": null }
+  ],
+  "volume": [
+    { "input": "150 gal", "l": 568 },
+    { "input": "150 US gal", "l": 568 },
+    { "input": "150 imp gal", "l": 682 },
+    { "input": "568 L", "l": 568 },
+    { "input": "568 litres", "l": 568 },
+    { "input": "150", "l": null }
+  ],
+  "feetToMm": [
+    { "ft": 1, "mm": 305 },
+    { "ft": 34.83, "mm": 10616 },
+    { "ft": 40, "mm": 12192 },
+    { "ft": 0.67, "mm": 204 }
+  ],
+  "mmToFeet": [
+    { "mm": 304.8, "ft": 1 },
+    { "mm": 10620, "ft": 34.84 },
+    { "mm": 12192, "ft": 40 }
+  ]
+}

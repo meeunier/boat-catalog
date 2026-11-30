@@ -1,0 +1,13 @@
+{
+  "description": "resolveId against catalog.snapshot.json.",
+  "snapshot": "catalog.snapshot.json",
+  "cases": [
+    { "id": "ranger-tugs-r-31-cb", "entity": "model", "expect": { "id": "ranger-tugs-r-31-cb", "status": "current", "chain": ["ranger-tugs-r-31-cb"] } },
+    { "id": "ranger-r31cb", "entity": "model", "expect": { "id": "ranger-tugs-r-31-cb", "status": "redirected", "chain": ["ranger-r31cb", "ranger-tugs-r-31-cb-2015", "ranger-tugs-r-31-cb"] } },
+    { "id": "sea-ray-sundancer-999", "entity": "model", "expect": { "id": null, "status": "tombstoned", "reason": "withdrawn" } },
+    { "id": "searay-boats", "entity": "make", "expect": { "id": "sea-ray", "status": "redirected" } },
+    { "id": "searay-boats", "entity": "model", "expect": { "id": null, "status": "unknown" } },
+    { "id": "loop-a", "entity": "model", "expect": { "id": null, "status": "unknown", "reason": "redirect cycle" } },
+    { "id": "never-existed", "entity": "model", "expect": { "id": null, "status": "unknown" } }
+  ]
+}

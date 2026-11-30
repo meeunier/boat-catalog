@@ -1,0 +1,38 @@
+{
+  "description": "resolveDimensions and applyCatalogDimensions against catalog.snapshot.json. expect is a subset of the result; null means no compatible selection.",
+  "snapshot": "catalog.snapshot.json",
+  "resolve": [
+    { "name": "model without variants", "selection": { "makeId": "cutwater", "modelId": "cutwater-c-28" },
+      "expect": { "loaFt": 31.5, "loaMm": 9601, "beamFt": 8.5, "draftFt": 2.0, "variantRequired": false, "unresolvedFields": [] } },
+    { "name": "keel variants: unresolved draft stays empty, LOA and beam prefill", "selection": { "makeId": "beneteau", "modelId": "beneteau-oceanis-40" },
+      "expect": { "loaFt": 40.75, "beamFt": 13.0, "draftFt": null, "keelType": null, "variantRequired": true, "unresolvedFields": ["draft", "keel_type"] } },
+    { "name": "deep keel override", "selection": { "makeId": "beneteau", "modelId": "beneteau-oceanis-40", "variantId": "deep" },
+      "expect": { "loaFt": 40.75, "draftFt": 6.5, "draftMaxMm": 1981, "draftBasis": "deep fin keel", "keelType": "fin", "variantRequired": false } },
+    { "name": "shoal keel override", "selection": { "makeId": "beneteau", "modelId": "beneteau-oceanis-40", "variantId": "shoal" },
+      "expect": { "draftFt": 5.0, "keelType": "shoal" } },
+    { "name": "outboard up/down", "selection": { "makeId": "c-dory", "modelId": "c-dory-22-cruiser", "variantId": "outboard" },
+      "expect": { "draftMinFt": 0.67, "draftMaxFt": 2.0, "draftFt": 2.0, "draftBasis": "outboard up / outboard down", "propulsionType": "outboard" } },
+    { "name": "redirected model ID resolves", "selection": { "makeId": "ranger-tugs", "modelId": "ranger-r31cb" },
+      "expect": { "modelId": "ranger-tugs-r-31-cb", "redirectedFrom": "ranger-r31cb", "loaFt": 33.5, "loaRaw": "33' 6\"", "fuelCapacityL": 568 } },
+    { "name": "redirected make ID resolves", "selection": { "makeId": "searay-boats", "modelId": "sea-ray-sundancer-320" }, "expect": { "makeId": "sea-ray", "loaFt": 34.0 } },
+    { "name": "make mismatch", "selection": { "makeId": "sea-ray", "modelId": "cutwater-c-28" }, "expect": null },
+    { "name": "variant from another model", "selection": { "makeId": "c-dory", "modelId": "c-dory-22-cruiser", "variantId": "deep" }, "expect": null },
+    { "name": "unknown model", "selection": { "makeId": "beneteau", "modelId": "beneteau-oceanis-99" }, "expect": null },
+    { "name": "tombstoned model", "selection": { "modelId": "sea-ray-sundancer-999" }, "expect": null }
+  ],
+  "apply": [
+    { "name": "empty form takes catalog values", "fields": {}, "suggestion": { "loaFt": 40.75, "beamFt": 13.0, "draftFt": null },
+      "expect": { "loaFt": { "value": 40.75, "source": "catalog" }, "beamFt": { "value": 13.0, "source": "catalog" }, "draftFt": { "value": null, "source": "empty" } } },
+    { "name": "entered values are never overwritten; stale catalog values are replaced",
+      "fields": { "loaFt": { "value": 43, "source": "entered" }, "beamFt": { "value": 12, "source": "catalog" }, "draftFt": { "value": 5, "source": "catalog" } },
+      "suggestion": { "loaFt": 33.5, "beamFt": 10.0, "draftFt": 2.5 },
+      "expect": { "loaFt": { "value": 43, "source": "entered" }, "beamFt": { "value": 10.0, "source": "catalog" }, "draftFt": { "value": 2.5, "source": "catalog" } } },
+    { "name": "withdrawn selection clears catalog values only",
+      "fields": { "loaFt": { "value": 43, "source": "entered" }, "beamFt": { "value": 12, "source": "catalog" }, "draftFt": { "value": 5, "source": "catalog" } },
+      "suggestion": null,
+      "expect": { "loaFt": { "value": 43, "source": "entered" }, "beamFt": { "value": null, "source": "empty" }, "draftFt": { "value": null, "source": "empty" } } },
+    { "name": "custom field list", "fields": { "airDraftFt": { "value": 20, "source": "entered" } }, "suggestion": { "airDraftFt": 15, "loaMm": 9601 },
+      "options": { "fields": ["airDraftFt", "loaMm"] },
+      "expect": { "airDraftFt": { "value": 20, "source": "entered" }, "loaMm": { "value": 9601, "source": "catalog" } } }
+  ]
+}

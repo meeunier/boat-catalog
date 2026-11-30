@@ -1,0 +1,19 @@
+{
+  "description": "checkPlausibility(record, { maxYear: 2028 }). errors/warnings list the issue codes expected at each severity (order-insensitive).",
+  "cases": [
+    { "name": "plausible powerboat", "record": { "vessel_type": "power", "loa_ft": 33.5, "loa_mm": 10211, "beam_ft": 10, "draft_max_ft": 2.5 }, "errors": [], "warnings": [] },
+    { "name": "LOA above 120 ft", "record": { "vessel_type": "power", "loa_ft": 130 }, "errors": ["loa_out_of_range"], "warnings": [] },
+    { "name": "zero LOA", "record": { "vessel_type": "power", "loa_ft": 0 }, "errors": ["loa_out_of_range"], "warnings": [] },
+    { "name": "beam not less than LOA", "record": { "vessel_type": "power", "loa_ft": 20, "beam_ft": 20 }, "errors": ["beam_exceeds_loa"], "warnings": [] },
+    { "name": "draft not less than beam on a powerboat", "record": { "vessel_type": "power", "loa_ft": 30, "beam_ft": 8, "draft_max_ft": 8.5 }, "errors": ["draft_exceeds_beam"], "warnings": [] },
+    { "name": "narrow racing sailboat with a bulb keel within beam x 1.1", "record": { "vessel_type": "sail", "keel_type": "fin with bulb", "loa_ft": 30, "beam_ft": 7.5, "draft_max_ft": 8.0 }, "errors": [], "warnings": [] },
+    { "name": "deep keel beyond beam x 1.1", "record": { "vessel_type": "sail", "keel_type": "bulb", "loa_ft": 30, "beam_ft": 7.5, "draft_max_ft": 8.5 }, "errors": ["draft_exceeds_beam"], "warnings": [] },
+    { "name": "draft range inverted", "record": { "vessel_type": "sail", "loa_ft": 30, "beam_ft": 10, "draft_min_ft": 6, "draft_max_ft": 4 }, "errors": ["draft_range_inverted"], "warnings": [] },
+    { "name": "metric/imperial mismatch above 2%", "record": { "vessel_type": "power", "loa_ft": 34.83, "loa_mm": 10000 }, "errors": ["unit_mismatch"], "warnings": [] },
+    { "name": "metric/imperial difference between 0.5% and 2%", "record": { "vessel_type": "power", "loa_ft": 34.83, "loa_mm": 10500 }, "errors": [], "warnings": ["unit_mismatch"] },
+    { "name": "metres entered as millimetres", "record": { "vessel_type": "power", "beam_ft": 11, "beam_mm": 3.35 }, "errors": ["unit_mismatch"], "warnings": [] },
+    { "name": "LWL above LOA", "record": { "vessel_type": "sail", "loa_ft": 30, "lwl_ft": 32 }, "errors": [], "warnings": ["lwl_exceeds_loa"] },
+    { "name": "years inverted and out of range", "record": { "vessel_type": "sail", "first_year": 2035, "last_year": 2030 }, "errors": ["year_range_inverted"], "warnings": ["year_out_of_range", "year_out_of_range"] },
+    { "name": "millimetre-only beam not less than LOA", "record": { "vessel_type": "power", "loa_mm": 6000, "beam_mm": 6500 }, "errors": ["beam_exceeds_loa"], "warnings": [] }
+  ]
+}

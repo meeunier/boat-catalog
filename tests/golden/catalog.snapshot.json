@@ -1,0 +1,105 @@
+{
+  "format": "vessel-catalog.snapshot",
+  "version": 1,
+  "catalog_version": "2026.11.28-golden000001",
+  "generated_at": "2026-11-28T00:00:00.000Z",
+  "makes": [
+    { "id": "beneteau", "name": "Beneteau", "aliases": ["Bénéteau", "Chantiers Beneteau"], "mic_codes": ["ZBT"], "country": "FR", "status": "active" },
+    { "id": "c-dory", "name": "C-Dory", "mic_codes": ["ZCD"], "country": "US" },
+    { "id": "cutwater", "name": "Cutwater", "aliases": ["Cutwater Boats"], "mic_codes": ["ZRT"] },
+    { "id": "grand-banks", "name": "Grand Banks", "aliases": ["GB", "Grand Bank"] },
+    { "id": "ranger-tugs", "name": "Ranger Tugs", "aliases": ["Ranger Tug"], "mic_codes": ["ZRT"] },
+    { "id": "sea-ray", "name": "Sea Ray", "aliases": ["SeaRay"], "mic_codes": ["ZSR"], "country": "US", "status": "active" }
+  ],
+  "models": [
+    {
+      "id": "beneteau-oceanis-40", "make_id": "beneteau", "family": "Oceanis", "model": "Oceanis 40",
+      "vessel_type": "sail", "hull_configuration": "monohull", "first_year": 2007, "last_year": 2011,
+      "dims": { "loa_ft": 40.75, "loa_mm": 12421, "loa_basis": "LOA incl. bow fitting", "beam_ft": 13.0, "beam_mm": 3962, "displacement_kg": 8500 },
+      "variants": [
+        { "id": "deep", "name": "Deep keel", "variant_type": "keel", "dims": { "draft_max_ft": 6.5, "draft_max_mm": 1981, "draft_basis": "deep fin keel", "keel_type": "fin" } },
+        { "id": "shoal", "name": "Shoal keel", "variant_type": "keel", "dims": { "draft_max_ft": 5.0, "draft_max_mm": 1524, "draft_basis": "shoal keel", "keel_type": "shoal" } }
+      ]
+    },
+    {
+      "id": "beneteau-oceanis-40-1", "make_id": "beneteau", "family": "Oceanis", "model": "Oceanis 40.1",
+      "vessel_type": "sail", "first_year": 2019,
+      "dims": { "loa_ft": 41.0, "loa_mm": 12497, "beam_ft": 13.1, "beam_mm": 3993, "draft_max_ft": 7.2, "draft_max_mm": 2195, "keel_type": "fin" }
+    },
+    {
+      "id": "beneteau-oceanis-401", "make_id": "beneteau", "family": "Oceanis", "model": "Oceanis 401",
+      "vessel_type": "sail", "first_year": 1996, "last_year": 2000,
+      "dims": { "loa_ft": 40.5, "loa_mm": 12344, "beam_ft": 12.9, "beam_mm": 3932, "draft_max_ft": 6.4, "draft_max_mm": 1951 }
+    },
+    {
+      "id": "beneteau-first-36-7", "make_id": "beneteau", "family": "First", "model": "First 36.7",
+      "vessel_type": "sail", "first_year": 2002,
+      "dims": { "loa_ft": 35.83, "loa_mm": 10921, "beam_ft": 11.5, "beam_mm": 3505, "draft_max_ft": 7.0, "draft_max_mm": 2134 }
+    },
+    {
+      "id": "c-dory-22-cruiser", "make_id": "c-dory", "model": "22 Cruiser", "full_name": "C-Dory 22 Cruiser",
+      "vessel_type": "cuddy_cabin",
+      "dims": { "loa_ft": 22.0, "loa_mm": 6706, "beam_ft": 8.0, "beam_mm": 2438 },
+      "variants": [
+        { "id": "outboard", "name": "Outboard", "variant_type": "propulsion", "dims": { "draft_min_ft": 0.67, "draft_min_mm": 204, "draft_max_ft": 2.0, "draft_max_mm": 610, "draft_basis": "outboard up / outboard down", "propulsion_type": "outboard" } },
+        { "id": "sterndrive", "name": "Sterndrive", "variant_type": "propulsion", "dims": { "draft_min_ft": 1.25, "draft_min_mm": 381, "draft_max_ft": 2.75, "draft_max_mm": 838, "draft_basis": "drive up / drive down", "propulsion_type": "sterndrive" } }
+      ]
+    },
+    {
+      "id": "cutwater-c-28", "make_id": "cutwater", "model": "C-28", "vessel_type": "power", "first_year": 2016,
+      "dims": { "loa_ft": 31.5, "loa_mm": 9601, "beam_ft": 8.5, "beam_mm": 2591, "draft_max_ft": 2.0, "draft_max_mm": 610 }
+    },
+    {
+      "id": "grand-banks-42-classic", "make_id": "grand-banks", "family": "42", "model": "42 Classic",
+      "vessel_type": "trawler", "first_year": 1975, "last_year": 2004,
+      "dims": { "loa_ft": 42.5, "loa_mm": 12954, "beam_ft": 14.0, "beam_mm": 4267, "draft_max_ft": 4.2, "draft_max_mm": 1280 }
+    },
+    {
+      "id": "grand-banks-42-europa", "make_id": "grand-banks", "family": "42", "model": "42 Europa",
+      "vessel_type": "trawler", "first_year": 1979, "last_year": 2004,
+      "dims": { "loa_ft": 42.5, "loa_mm": 12954, "beam_ft": 14.0, "beam_mm": 4267, "draft_max_ft": 4.2, "draft_max_mm": 1280 }
+    },
+    {
+      "id": "grand-banks-45-cc", "make_id": "grand-banks", "family": "45", "model": "45 CC", "aliases": ["45 Classic Cockpit"],
+      "vessel_type": "trawler",
+      "dims": { "loa_ft": 47.0, "loa_mm": 14326, "beam_ft": 15.0, "beam_mm": 4572, "draft_max_ft": 4.5, "draft_max_mm": 1372 }
+    },
+    {
+      "id": "ranger-tugs-r-27", "make_id": "ranger-tugs", "family": "R-27", "model": "R-27", "vessel_type": "power",
+      "dims": { "loa_ft": 27.0, "loa_mm": 8230, "beam_ft": 8.5, "beam_mm": 2591 }
+    },
+    {
+      "id": "ranger-tugs-r-31-cb", "make_id": "ranger-tugs", "family": "R-31", "model": "R-31 CB", "aliases": ["R-31 Command Bridge"],
+      "vessel_type": "power", "first_year": 2015,
+      "dims": { "loa_ft": 33.5, "loa_mm": 10211, "loa_raw": "33' 6\"", "beam_ft": 10.0, "beam_mm": 3048, "draft_max_ft": 2.5, "draft_max_mm": 762, "fuel_capacity_l": 568 }
+    },
+    {
+      "id": "ranger-tugs-r-31-s", "make_id": "ranger-tugs", "family": "R-31", "model": "R-31 S", "vessel_type": "power", "first_year": 2015,
+      "dims": { "loa_ft": 33.5, "loa_mm": 10211, "beam_ft": 10.0, "beam_mm": 3048, "draft_max_ft": 2.5, "draft_max_mm": 762 }
+    },
+    {
+      "id": "sea-ray-spx-190", "make_id": "sea-ray", "family": "SPX", "model": "SPX 190", "vessel_type": "bowrider",
+      "dims": { "loa_ft": 19.5, "loa_mm": 5944, "beam_ft": 8.0, "beam_mm": 2438 }
+    },
+    {
+      "id": "sea-ray-sundancer-260", "make_id": "sea-ray", "family": "Sundancer", "model": "Sundancer 260", "vessel_type": "express_cruiser",
+      "dims": { "loa_ft": 27.6, "loa_mm": 8412, "beam_ft": 8.5, "beam_mm": 2591 }
+    },
+    {
+      "id": "sea-ray-sundancer-320", "make_id": "sea-ray", "family": "Sundancer", "model": "Sundancer 320", "vessel_type": "express_cruiser", "first_year": 2007,
+      "dims": { "loa_ft": 34.0, "loa_mm": 10363, "beam_ft": 11.0, "beam_mm": 3353, "draft_max_ft": 3.0, "draft_max_mm": 914 }
+    },
+    {
+      "id": "sea-ray-sundancer-350", "make_id": "sea-ray", "family": "Sundancer", "model": "Sundancer 350", "vessel_type": "express_cruiser",
+      "dims": { "loa_ft": 37.0, "loa_mm": 11278, "beam_ft": 12.0, "beam_mm": 3658 }
+    }
+  ],
+  "redirects": [
+    { "entity": "make", "old_id": "searay-boats", "new_id": "sea-ray", "reason": "merged into canonical builder", "redirected_at": "2026-11-01T00:00:00Z" },
+    { "entity": "model", "old_id": "ranger-r31cb", "new_id": "ranger-tugs-r-31-cb-2015", "reason": "merged duplicate", "redirected_at": "2026-11-01T00:00:00Z" },
+    { "entity": "model", "old_id": "ranger-tugs-r-31-cb-2015", "new_id": "ranger-tugs-r-31-cb", "reason": "renamed", "redirected_at": "2026-11-15T00:00:00Z" },
+    { "entity": "model", "old_id": "sea-ray-sundancer-999", "new_id": null, "reason": "withdrawn", "redirected_at": "2026-11-15T00:00:00Z" },
+    { "entity": "model", "old_id": "loop-a", "new_id": "loop-b", "reason": "test cycle", "redirected_at": "2026-11-15T00:00:00Z" },
+    { "entity": "model", "old_id": "loop-b", "new_id": "loop-a", "reason": "test cycle", "redirected_at": "2026-11-15T00:00:00Z" }
+  ]
+}
