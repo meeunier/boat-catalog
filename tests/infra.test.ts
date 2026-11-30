@@ -1,7 +1,7 @@
 import type { CatalogSnapshotV1, DetailMake, DetailModel } from '@boat-catalog/schema';
 import {
   ARTIFACTS, compressBrotli, createServer, exportStaticRelease, IMMUTABLE_CACHE_CONTROL, loadRelease,
-  loadRemoteRelease, POINTER_CACHE_CONTROL, publishToR2, ReleaseIntegrityError, rollbackR2Release, sha256,
+  loadRemoteRelease, POINTER_CACHE_CONTROL, publishToR2, ReleaseIntegrityError, rollbackR2Release, sha256, verifyPublicRelease,
 } from '@boat-catalog/service';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -41,6 +41,8 @@ function httpGet(port: number, path: string): Promise<{ status: number; json: <T
 }
 
 const LEAK_MARKER = 'LEAK_MARKER_MUST_NOT_EXPORT';
+const TEST_LICENSE = { id: 'TEST-ONLY', url: 'https://example.invalid/test-license', text: 'Synthetic test terms.' };
+const DISCLOSURE_TERMS = [LEAK_MARKER];
 
 function writeReleaseDir(dir: string, snapshot: CatalogSnapshotV1): void {
   mkdirSync(dir, { recursive: true });
@@ -121,7 +123,8 @@ function writeReleaseDir(dir: string, snapshot: CatalogSnapshotV1): void {
   }));
 }
 
-const snapshot = golden<CatalogSnapshotV1>('catalog.snapshot.json');
+const goldenSnapshot = golden<CatalogSnapshotV1>('catalog.snapshot.json');
+const snapshot = { ...goldenSnapshot, redirects: goldenSnapshot.redirects.filter(({ old_id }) => !old_id.startsWith('loop-')) };
 const tmp = tempDir('boat-catalog-infra-');
 const releaseDir = join(tmp.path, 'release');
 const staticDir = join(tmp.path, 'static');
@@ -197,6 +200,14 @@ describe('infra: static CDN export and remote origin loading', () => {
     assert.match(manifest.export_sha256, /^[a-f0-9]{64}$/);
     assert.equal('extra_hidden' in manifest.counts, false);
     assert.equal(manifest.artifacts['catalog.v1.json.br']?.sha256, sha256(exportedBr));
+    const versionDir = join(staticDir, 'v1', result.releasePath);
+    const verified = verifyPublicRelease(versionDir);
+    assert.equal(verified.download, 'release.zip');
+    assert.deepEqual(verified.dataset_license, {
+      id: 'CC0-1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/', file: 'LICENSE-DATA.txt',
+    });
+    assert.match(readFileSync(join(versionDir, 'LICENSE-DATA.txt'), 'utf8'), /^Creative Commons Legal Code/);
+    assert.equal(existsSync(join(versionDir, 'NOTICE-DATA.txt')), false);
   });
 
   test('loadRelease ignores unlisted stale .br files and rejects manifest-listed .br content mismatch', () => {
@@ -283,7 +294,7 @@ describe('infra: static CDN export and remote origin loading', () => {
 
 describe('infra: atomic R2 publisher, immutability guard, and rollback', () => {
   test('publishToR2 signs SigV4, fails fast on 4xx, guards immutable overwrites, uploads manifest last, and rolls back', async () => {
-    const exported = exportStaticRelease({ releaseDir, outDir: join(tmp.path, 'r2-export') });
+    const exported = exportStaticRelease({ releaseDir, outDir: join(tmp.path, 'r2-export'), datasetLicense: TEST_LICENSE });
     const stored = new Map<string, { body: Buffer; cacheControl: string; contentType: string; auth: string }>();
     const putOrder: string[] = [];
     let failKey: string | null = null;
@@ -301,6 +312,13 @@ describe('infra: atomic R2 publisher, immutability guard, and rollback', () => {
             res.statusCode = failStatus;
             res.end('simulated failure');
             return;
+          }
+          if (key !== 'v1/manifest.v1.json') {
+            assert.equal(req.headers['if-none-match'], '*');
+            if (stored.has(key)) {
+              res.writeHead(412).end();
+              return;
+            }
           }
           const body = Buffer.concat(chunks);
           assert.equal(req.headers['x-amz-content-sha256'], sha256(body), `sha256 header for ${key}`);
@@ -339,6 +357,7 @@ describe('infra: atomic R2 publisher, immutability guard, and rollback', () => {
       secretAccessKey: 'SECRET_TEST',
       concurrency: 4,
       maxAttempts: 3,
+      disclosureTerms: DISCLOSURE_TERMS,
     };
 
     try {
@@ -350,7 +369,7 @@ describe('infra: atomic R2 publisher, immutability guard, and rollback', () => {
       failKey = `v1/releases/${snapshot.catalog_version}/catalog.v1.json`;
       failStatus = 403;
       putAttempts = 0;
-      await assert.rejects(() => publishToR2([exported.objects[0]!], { ...config, concurrency: 1 }), /HTTP 403/);
+      await assert.rejects(() => publishToR2(exported.objects, { ...config, concurrency: 1 }), /HTTP 403/);
       assert.equal(putAttempts, 1);
 
       // If any immutable data object fails (500), neither the release manifest nor the live pointer
@@ -384,14 +403,12 @@ describe('infra: atomic R2 publisher, immutability guard, and rollback', () => {
       assert.deepEqual([repeat.skippedImmutable, repeat.uploaded, repeat.pointersUploaded], [true, 0, 1]);
       assert.deepEqual(putOrder, ['v1/manifest.v1.json']);
 
-      // Republishing different bytes under the same catalog_version is refused without force.
-      stored.set(releaseManifestKey, { ...stored.get(releaseManifestKey)!, body: Buffer.from('{"different":true}') });
+      // Republishing different bytes under the same catalog_version is refused.
+      const original = stored.get(releaseManifestKey)!;
+      stored.set(releaseManifestKey, { ...original, body: Buffer.from('{"different":true}') });
       await assert.rejects(() => publishToR2(exported.objects, config), /Refusing to overwrite immutable release/);
 
-      // Passing force: true overrides the immutability guard explicitly.
-      const forced = await publishToR2(exported.objects, { ...config, force: true });
-      assert.equal(forced.skippedImmutable, false);
-      assert.equal(forced.uploaded, exported.objects.length - 1);
+      stored.set(releaseManifestKey, original);
 
       // Instant rollback restores the release manifest onto v1/manifest.v1.json.
       const rolled = await rollbackR2Release(snapshot.catalog_version, config);
@@ -399,6 +416,148 @@ describe('infra: atomic R2 publisher, immutability guard, and rollback', () => {
       assert.equal(rolled.sha256, sha256(stored.get('v1/manifest.v1.json')!.body));
     } finally {
       await close(r2);
+    }
+  });
+});
+
+describe('public release acceptance', () => {
+  const v1: CatalogSnapshotV1 = {
+    format: 'vessel-catalog.snapshot', version: 1, catalog_version: 'fixture-1', generated_at: '2026-01-01T00:00:00Z',
+    makes: [{ id: 'example-yachts', name: 'Example Yachts' }],
+    models: [{
+      id: 'example-28', make_id: 'example-yachts', model: 'Example 28', vessel_type: 'sail',
+      dims: { loa_ft: 28, beam_mm: 3000 },
+      variants: [{ id: 'shoal', name: 'Shoal', dims: { draft_max_mm: 950 } }],
+    }],
+    redirects: [{ entity: 'model', old_id: 'retired-example', new_id: null, reason: 'Withdrawn.', redirected_at: '2026-01-01' }],
+  };
+
+  function makeExport(name: string, data: CatalogSnapshotV1) {
+    const input = join(tmp.path, `${name}-input`);
+    writeReleaseDir(input, data);
+    const secondVersion = data.catalog_version === 'fixture-2';
+    return exportStaticRelease({
+      releaseDir: input, outDir: join(tmp.path, `${name}-export`),
+      datasetLicense: { ...TEST_LICENSE, notices: 'All names and measurements in this fixture are synthetic.' },
+      changelog: {
+        format: 'vessel-catalog.changelog', version: 1, catalog_version: data.catalog_version,
+        previous_catalog_version: secondVersion ? 'fixture-1' : null,
+        summary: secondVersion ? 'Corrected the Example 28 beam.' : 'Initial fixture.',
+        changes: secondVersion
+          ? [{ entity: 'model', id: 'example-28', kind: 'corrected', fields: ['beam_mm'], summary: 'Beam is 3100 mm.' }]
+          : [],
+      },
+    });
+  }
+
+  test('rejects missing license metadata, private origin strings, broken references, extra files and tampering before upload', async () => {
+    let requests = 0;
+    const config = {
+      endpoint: 'https://example.invalid', bucket: 'fixture', accessKeyId: 'fixture', secretAccessKey: 'fixture',
+      disclosureTerms: DISCLOSURE_TERMS,
+      fetchImpl: (async () => { requests++; return new Response(null, { status: 200 }); }) as typeof fetch,
+    };
+    const missingLicense = makeExport('missing-license', v1);
+    for (const descriptor of missingLicense.objects.filter(({ key }) => key.endsWith('/manifest.v1.json'))) {
+      const manifest = JSON.parse(readFileSync(descriptor.filePath, 'utf8')) as Record<string, unknown>;
+      delete manifest.dataset_license;
+      const bytes = Buffer.from(JSON.stringify(manifest));
+      writeFileSync(descriptor.filePath, bytes);
+      descriptor.bytes = bytes.length;
+      descriptor.sha256 = sha256(bytes);
+    }
+    await assert.rejects(() => publishToR2(missingLicense.objects, config), /dataset_license/);
+    const marker = structuredClone(v1);
+    marker.models[0]!.dims.loa_basis = LEAK_MARKER.toLowerCase();
+    await assert.rejects(() => publishToR2(makeExport('private-dimension', marker).objects, config), /disclosure.*loa_basis/i);
+    const reason = structuredClone(v1);
+    reason.redirects[0]!.reason = 'See file:///Volumes/work/source.json';
+    await assert.rejects(() => publishToR2(makeExport('private-redirect', reason).objects, config), /disclosure.*reason/i);
+    const broken = structuredClone(v1);
+    broken.redirects[0]!.new_id = 'missing-model';
+    await assert.rejects(() => publishToR2(makeExport('dangling-redirect', broken).objects, config), /no target/);
+    const badSchema = structuredClone(v1);
+    badSchema.models[0]!.dims.beam_mm = 12.5;
+    await assert.rejects(() => publishToR2(makeExport('bad-unit-type', badSchema).objects, config), /Public schema.*beam_mm/);
+    const valid = makeExport('tamper', v1);
+    const versionDir = join(valid.outDir, 'v1', valid.releasePath);
+    const sqlite = join(versionDir, 'vessel-catalog.sqlite');
+    writeFileSync(sqlite, 'private source evidence');
+    assert.throws(() => verifyPublicRelease(versionDir), /Unexpected public file/);
+    const archive = join(versionDir, 'release.zip');
+    const replacedZip = Buffer.concat([readFileSync(archive), Buffer.from('extra bytes')]);
+    writeFileSync(archive, replacedZip);
+    writeFileSync(`${archive}.sha256`, `${sha256(replacedZip)}  release.zip\n`);
+    assert.throws(() => verifyPublicRelease(versionDir), /download does not match/);
+    await assert.rejects(() => publishToR2(valid.objects, config), /Export bytes changed/);
+    assert.equal(requests, 0);
+  });
+
+  test('promotes a corrected synthetic release on loopback, downloads anonymously, self-hosts, then rolls back', async () => {
+    const v2 = structuredClone(v1);
+    v2.catalog_version = 'fixture-2';
+    v2.generated_at = '2026-01-02T00:00:00Z';
+    v2.models[0]!.dims.beam_mm = 3100;
+    const a = makeExport('staging-one', v1);
+    const b = makeExport('staging-two', v2);
+    const stored = new Map<string, Buffer>();
+    const origin = createHttpServer((req, res) => {
+      const path = (req.url ?? '/').replace(/^\/(synthetic-bucket\/)?/, '');
+      if (req.method === 'GET') {
+        const value = stored.get(path);
+        if (value) res.end(value);
+        else res.writeHead(404).end();
+        return;
+      }
+      if (req.method !== 'PUT' || !req.headers.authorization) {
+        res.writeHead(401).end();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        if (req.headers['if-none-match'] === '*' && stored.has(path)) {
+          res.writeHead(412).end();
+          return;
+        }
+        stored.set(path, Buffer.concat(chunks));
+        res.end();
+      });
+    });
+    const port = await listen(origin);
+    const endpoint = `http://127.0.0.1:${port}`;
+    const config = { endpoint, bucket: 'synthetic-bucket', accessKeyId: 'fixture', secretAccessKey: 'fixture', disclosureTerms: DISCLOSURE_TERMS };
+    async function verifyConsumer(version: string, beamMm: number): Promise<void> {
+      const manifest = await httpGet(port, '/v1/manifest.v1.json');
+      const pointer = manifest.json<{ catalog_version: string; release_path: string; download: string }>();
+      assert.equal(pointer.catalog_version, version);
+      const snapshot = await httpGet(port, `/v1/${pointer.release_path}/catalog.v1.json`);
+      assert.equal(snapshot.json<CatalogSnapshotV1>().models[0]?.dims.beam_mm, beamMm);
+      const archiveUrl = `${endpoint}/v1/${pointer.release_path}/${pointer.download}`;
+      const distributedZip = Buffer.from(await (await fetch(archiveUrl)).arrayBuffer());
+      const checksum = await (await fetch(`${archiveUrl}.sha256`)).text();
+      assert.equal(checksum, `${sha256(distributedZip)}  release.zip\n`);
+      const mirrored = await loadRemoteRelease({ originUrl: `${endpoint}/v1/${pointer.release_path}` });
+      const api = createServer({ release: mirrored });
+      const apiPort = await listen(api);
+      try {
+        const data = await httpGet(apiPort, '/v1/models/example-28');
+        assert.equal(data.json<{ dimensions: { beamMm: number } }>().dimensions.beamMm, beamMm);
+      } finally {
+        await close(api);
+        mirrored.close();
+      }
+    }
+    try {
+      await publishToR2(a.objects, config);
+      await verifyConsumer('fixture-1', 3000);
+      await publishToR2(b.objects, config);
+      await verifyConsumer('fixture-2', 3100);
+      await rollbackR2Release('fixture-1', config);
+      await verifyConsumer('fixture-1', 3000);
+      assert.equal(stored.has('v1/releases/fixture-2/catalog.v1.json'), true);
+    } finally {
+      await close(origin);
     }
   });
 });

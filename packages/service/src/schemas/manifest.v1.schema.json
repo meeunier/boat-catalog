@@ -1,0 +1,129 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Boat Catalog public release manifest",
+  "type": "object",
+  "properties": {
+    "format": {"const": "vessel-catalog.manifest"},
+    "version": {"const": 1},
+    "catalog_version": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+    "generated_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2}))?$"},
+    "schema_version": {"const": "2.0"},
+    "release_path": {"type": "string", "pattern": "^releases/[^/]+$"},
+    "export_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "counts": {
+      "type": "object",
+      "properties": {
+        "makes": {"type": "integer", "minimum": 0},
+        "models": {"type": "integer", "minimum": 0},
+        "variants": {"type": "integer", "minimum": 0},
+        "families": {"type": "integer", "minimum": 0},
+        "redirects": {"type": "integer", "minimum": 0}
+      },
+      "required": ["makes", "models", "variants", "families", "redirects"],
+      "additionalProperties": false
+    },
+    "artifacts": {
+      "type": "object",
+      "properties": {
+        "catalog.v1.json": {"$ref": "#/definitions/artifact"},
+        "catalog.v1.json.gz": {"$ref": "#/definitions/artifact"},
+        "catalog.v1.json.br": {"$ref": "#/definitions/artifact"},
+        "details.v1.json.gz": {"$ref": "#/definitions/artifact"},
+        "details.v1.json.br": {"$ref": "#/definitions/artifact"},
+        "schemas/manifest.v1.schema.json": {"$ref": "#/definitions/artifact"},
+        "schemas/catalog.v1.schema.json": {"$ref": "#/definitions/artifact"},
+        "schemas/details.v1.schema.json": {"$ref": "#/definitions/artifact"},
+        "changelog.v1.json": {"$ref": "#/definitions/artifact"},
+        "LICENSE-DATA.txt": {"$ref": "#/definitions/artifact"},
+        "NOTICE-DATA.txt": {"$ref": "#/definitions/artifact"}
+      },
+      "required": [
+        "catalog.v1.json",
+        "catalog.v1.json.gz",
+        "catalog.v1.json.br",
+        "details.v1.json.gz",
+        "details.v1.json.br",
+        "schemas/manifest.v1.schema.json",
+        "schemas/catalog.v1.schema.json",
+        "schemas/details.v1.schema.json",
+        "changelog.v1.json",
+        "LICENSE-DATA.txt"
+      ],
+      "additionalProperties": false
+    },
+    "dataset_license": {"$ref": "#/definitions/license"},
+    "download": {"const": "release.zip"}
+  },
+  "required": [
+    "format",
+    "version",
+    "catalog_version",
+    "generated_at",
+    "schema_version",
+    "release_path",
+    "export_sha256",
+    "counts",
+    "artifacts",
+    "dataset_license",
+    "download"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "artifact": {
+      "type": "object",
+      "properties": {"bytes": {"type": "integer", "minimum": 0}, "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+      "required": ["bytes", "sha256"],
+      "additionalProperties": false
+    },
+    "license": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]*$"},
+        "url": {"type": "string", "minLength": 1, "pattern": "^https://[^\\s]+$"},
+        "file": {"const": "LICENSE-DATA.txt"},
+        "notices": {"const": "NOTICE-DATA.txt"}
+      },
+      "required": ["id", "url", "file"],
+      "additionalProperties": false
+    },
+    "changelog": {
+      "type": "object",
+      "properties": {
+        "format": {"const": "vessel-catalog.changelog"},
+        "version": {"const": 1},
+        "catalog_version": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "previous_catalog_version": {"anyOf": [{"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"}, {"type": "null"}]},
+        "summary": {"type": "string", "minLength": 1},
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entity": {"enum": ["make", "model"]},
+              "id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+              "kind": {"enum": ["added", "corrected", "redirected", "withdrawn"]},
+              "fields": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "uniqueItems": true},
+              "summary": {"type": "string", "minLength": 1}
+            },
+            "required": ["entity", "id", "kind", "summary"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["format", "version", "catalog_version", "previous_catalog_version", "summary", "changes"],
+      "additionalProperties": false
+    },
+    "change": {
+      "type": "object",
+      "properties": {
+        "entity": {"enum": ["make", "model"]},
+        "id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "kind": {"enum": ["added", "corrected", "redirected", "withdrawn"]},
+        "fields": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "uniqueItems": true},
+        "summary": {"type": "string", "minLength": 1}
+      },
+      "required": ["entity", "id", "kind", "summary"],
+      "additionalProperties": false
+    }
+  }
+}

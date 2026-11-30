@@ -6,12 +6,10 @@ Boaters shouldn’t have to look up exact measurements to fill out a form. Let t
 
 ## How it is served
 
-Boat Catalog follows the open reference dataset model: we publish the static release files on a public Cloudflare R2 CDN, and you bring your own runtime.
+Boat Catalog uses versioned static files. See the [deployment guide](docs/deployment.md) to download and verify a release, mirror it to your own infrastructure, or run the Node API.
 
-- **Web and mobile apps (recommended, zero server compute):** Load the ~0.9 MB Brotli search snapshot once from the public CDN (or mirror/bundle it at build time) and query it locally with [`@boat-catalog/search`](packages/search/). Every keystroke searches in memory with zero network latency. Fetch pre-built per-model detail JSON files directly from the CDN when you need full specs.
+- **Web and mobile apps (recommended, zero server compute):** Load the Brotli-compressed search snapshot once from a static host (or mirror or bundle it at build time) and query it locally with [`@boat-catalog/search`](packages/search/). Every keystroke searches in memory with zero network latency. Fetch pre-built per-model detail JSON files directly from the static host when you need full specs.
 - **Server-side HTTP API (bring your own compute):** If you want an HTTP `/v1/search` endpoint, run the included [`Dockerfile`](Dockerfile) or [`@boat-catalog/service`](packages/service/) on your own container or Node host (Fly.io, Cloud Run, Railway, a VPS, or inside an existing Node backend) pointed at `VESSEL_CATALOG_ORIGIN_URL`.
-
-> **Fair use:** The public CDN release URL is free for development and normal production traffic. High-volume production apps should mirror the release files to their own bucket/CDN or bundle the snapshot at build time.
 
 ## Packages
 
@@ -21,7 +19,7 @@ Boat Catalog follows the open reference dataset model: we publish the static rel
 | [`@boat-catalog/schema`](packages/schema/) | TypeScript types for catalog snapshots, model records and measurement validation. |
 | [`@boat-catalog/service`](packages/service/) | Optional self-hosted HTTP API (`Dockerfile` included) and static R2/CDN release exporter. |
 
-See the [search and HTTP reference](docs/integration.md) for SDK options and endpoints, and the [hosting and deployment guide](docs/deployment.md) for the CDN layout, mirroring and self-hosting.
+See the [search and HTTP reference](docs/integration.md) for SDK options and endpoints and the [release format](docs/release-format.md) for JSON Schemas and field definitions.
 
 ## Add it to a form (client-side, no server required)
 
@@ -37,7 +35,7 @@ import {
   type ModelSuggestion,
 } from '@boat-catalog/search';
 
-const origin = 'https://data.boatcatalog.com/v1';
+const origin = 'https://your-catalog-mirror.example/v1';
 const manifest = await (await fetch(`${origin}/manifest.v1.json`)).json();
 const snapshotUrl = manifest.release_path
   ? `${origin}/${manifest.release_path}/catalog.v1.json`
@@ -65,7 +63,7 @@ If your application needs a server-side HTTP API instead of client-side search, 
 npm ci
 npm run build
 
-VESSEL_CATALOG_ORIGIN_URL=https://data.boatcatalog.com/v1 npm run serve
+VESSEL_CATALOG_ORIGIN_URL="$ORIGIN/releases/$RELEASE_VERSION" npm run serve
 # or against a local release directory / SQLite file:
 # VESSEL_CATALOG_RELEASE_DIR=/path/to/release npm run serve
 ```
@@ -79,8 +77,8 @@ curl 'http://127.0.0.1:8787/v1/models/ranger-tugs-r-31-cb'
 
 ## Development
 
-Run `npm run check` for type checking and tests (Node.js 22.13 or later).
+Run `npm run check` for type checking and tests (Node.js 22.13 or later). See [CONTRIBUTING.md](CONTRIBUTING.md) to report a catalog correction or contribute software changes.
 
 ## License
 
-The software is available under the [MIT License](LICENSE).
+The software is available under the [MIT License](LICENSE). The default for the dataset is [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). Each release declares its terms in the manifest and includes `LICENSE-DATA.txt` in `release.zip`. An override can include a `NOTICE-DATA.txt` file when applicable.
