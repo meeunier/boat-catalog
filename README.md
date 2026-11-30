@@ -12,7 +12,7 @@ Boaters shouldn’t have to look up exact measurements to fill out a form. Let t
 | [`@boat-catalog/service`](packages/service/) | Serve autocomplete, model details and downloadable snapshots over HTTP. |
 | [`@boat-catalog/schema`](packages/schema/) | TypeScript types for catalog snapshots, model records and measurement validation. |
 
-See the [search and HTTP reference](docs/integration.md) for options and endpoints.
+See the [search and HTTP reference](docs/integration.md) for options and endpoints, and the [deployment guide](docs/deployment.md) for Cloudflare R2 publishing and Fly.io serving.
 
 ## Try it locally
 

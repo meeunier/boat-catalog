@@ -10,7 +10,7 @@ import { request as httpRequest, type IncomingHttpHeaders, type Server } from 'n
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib';
 import { golden, tempDir } from './helpers.js';
 
 interface Response {
@@ -363,14 +363,21 @@ describe('service: release directory', () => {
     assert.equal((await request(server, '/v1/snapshots/secrets.json')).status, 404);
   });
 
-  test('decoded JSON snapshot negotiates gzip', async () => {
+  test('decoded JSON snapshot negotiates brotli and gzip', async () => {
     const plain = await request(server, '/v1/snapshots/catalog.v1.json');
     assert.equal(plain.headers['content-encoding'], undefined);
     assert.equal(plain.json<{ catalog_version: string }>().catalog_version, catalogVersion);
-    const gz = await request(server, '/v1/snapshots/catalog.v1.json', { headers: { 'Accept-Encoding': 'br, gzip' } });
+    const br = await request(server, '/v1/snapshots/catalog.v1.json', { headers: { 'Accept-Encoding': 'br, gzip' } });
+    assert.equal(br.headers['content-encoding'], 'br');
+    assert.equal(JSON.parse(brotliDecompressSync(br.body).toString('utf8')).catalog_version, catalogVersion);
+    assert.match(String(br.headers.vary), /Accept-Encoding/);
+    const gz = await request(server, '/v1/snapshots/catalog.v1.json', { headers: { 'Accept-Encoding': 'gzip' } });
     assert.equal(gz.headers['content-encoding'], 'gzip');
     assert.equal(JSON.parse(gunzipSync(gz.body).toString('utf8')).catalog_version, catalogVersion);
-    assert.match(String(gz.headers.vary), /Accept-Encoding/);
+    assert.notEqual(br.headers.etag, gz.headers.etag);
+    const rawBr = await request(server, '/v1/snapshots/catalog.v1.json.br');
+    assert.equal(rawBr.status, 200);
+    assert.equal(JSON.parse(brotliDecompressSync(rawBr.body).toString('utf8')).catalog_version, catalogVersion);
   });
 
   test('JSON API responses support conditional requests', async () => {

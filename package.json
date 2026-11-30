@@ -19,7 +19,8 @@
     "test": "tsc -b tsconfig.json && node --test --test-reporter=spec \"dist-tests/**/*.test.js\"",
     "check": "npm run typecheck && npm test",
     "clean": "tsc -b tsconfig.json --clean && rm -rf dist-tests",
-    "serve": "node packages/service/dist/bin.js"
+    "serve": "node packages/service/dist/bin.js",
+    "publish:r2": "node packages/service/dist/publish-bin.js"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

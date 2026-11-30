@@ -47,9 +47,13 @@ Values marked for reference only are excluded from prefill and listed in `heldFi
 
 ```sh
 VESSEL_CATALOG_RELEASE_DIR=/path/to/releases/v1 npm run serve
-# Or serve a SQLite file directly
+# Serve a SQLite file directly
 VESSEL_CATALOG_DB=/path/to/vessel-catalog.sqlite npm run serve
+# Or boot directly from a static CDN/R2 origin
+VESSEL_CATALOG_ORIGIN_URL=https://data.boatcatalog.com/v1 npm run serve
 ```
+
+See the [deployment guide](deployment.md) for Cloudflare R2 publishing and Fly.io container deployment.
 
 The service defaults to `127.0.0.1:8787`. Set `HOST` and `PORT` to change the address, `CORS_ORIGIN` to control which origins can read responses, and `VESSEL_CATALOG_LOG=1` for request logs.
 
@@ -65,7 +69,7 @@ The service loads the release into memory at startup, SQLite file included. All 
 | `GET /v1/search?q=&make=&type=&min_loa_ft=&max_loa_ft=&limit=&engine=memory\|fts&simplify=` | Global ranked autocomplete. `type` accepts a comma-separated list for the memory engine. With `make` and no `q`, both engines list the make's models in display-name order. `min_loa_ft` and `max_loa_ft` match a model when its own LOA or any variant's own LOA satisfies every bound given, in both engines. `simplify=1` (or `true`) collapses floorplan/series groups in both engines (`groupedCount`, `groupLabel`, `groupMembers`) and adds `"simplify": true` to the response; without it responses are unchanged. |
 | `GET /v1/models/:id?variant=` | Full record, resolved dimensions, variants with dimensions. A redirected ID returns 200 with `redirectedFrom` and `redirectChain`. A tombstoned ID returns 410. |
 | `GET /v1/hin/:hin` | HIN decoding and builder match. |
-| `GET /v1/snapshots/catalog.v1.json.gz`, `details.v1.json.gz`, `vessel-catalog.sqlite` | Downloads as stored, with a strong `ETag` (SHA-256) and `If-None-Match` → 304. `Cache-Control: public, max-age=60, must-revalidate`. Only `?v=<sha256>` equal to the served representation's SHA-256 (its `ETag` value) gives `public, max-age=31536000, immutable`; any other `?v=`, including a catalog version, does not. |
-| `GET /v1/snapshots/catalog.v1.json`, `details.v1.json` | The same JSON, gzip-encoded when `Accept-Encoding` allows gzip (quality values honoured, so `gzip;q=0` gets identity), so `fetch().json()` works in browsers and React Native. Each representation has its own strong ETag (SHA-256 of the gzip or the JSON bytes) and `Vary: Accept-Encoding`. |
+| `GET /v1/snapshots/catalog.v1.json.gz`, `catalog.v1.json.br`, `details.v1.json.gz`, `details.v1.json.br`, `vessel-catalog.sqlite` | Downloads as stored, with a strong `ETag` (SHA-256) and `If-None-Match` → 304. `Cache-Control: public, max-age=60, must-revalidate`. Only `?v=<sha256>` equal to the served representation's SHA-256 (its `ETag` value) gives `public, max-age=31536000, immutable`; any other `?v=`, including a catalog version, does not. |
+| `GET /v1/snapshots/catalog.v1.json`, `details.v1.json` | The same JSON, Brotli- or gzip-encoded when `Accept-Encoding` allows it (quality values honoured, preferring `br` over `gzip` over `identity`), so `fetch().json()` works in browsers and React Native. Each representation has its own strong ETag (SHA-256 of the served bytes) and `Vary: Accept-Encoding`. |
 
 Successful JSON lookups (everything except `/v1/health`) have an ETag and support 304. CORS is `*` by default, and `OPTIONS` preflight returns 204. Methods other than GET, HEAD and OPTIONS return 405 with an `Allow` header. Invalid parameters return 400, unknown routes or IDs return 404, and withdrawn IDs return 410. Errors use the body `{ "error": { "status", "code", "message" } }`.
