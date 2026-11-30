@@ -43,17 +43,19 @@ Values marked for reference only are excluded from prefill and listed in `heldFi
 
 **HIN.** The decoder reads the format in use since August 1984: MIC, serial, a month letter A to L, a production-year digit and a two-digit model year. Spaces, hyphens and a two-letter country prefix are ignored. Older formats are reported as `format: 'unsupported'` with the MIC still extracted. The builder comes from the catalog's `mic_codes`. When several builders share a MIC, the result lists them all in `makeCandidates` and leaves `make` null.
 
-## HTTP service
+## HTTP service (optional, self-hosted)
+
+Web and mobile apps normally load `catalog.v1.json` once from the static CDN and query it client-side with `@boat-catalog/search` (zero server compute). If you want a server-side HTTP API instead, run `@boat-catalog/service` on your own Node 22.13+ host or container (512 MB+ RAM):
 
 ```sh
-VESSEL_CATALOG_RELEASE_DIR=/path/to/releases/v1 npm run serve
-# Serve a SQLite file directly
-VESSEL_CATALOG_DB=/path/to/vessel-catalog.sqlite npm run serve
-# Or boot directly from a static CDN/R2 origin
+# Boot directly from a static CDN/R2 origin (recommended for containers)
 VESSEL_CATALOG_ORIGIN_URL=https://data.boatcatalog.com/v1 npm run serve
+# Or serve a local release directory or SQLite file
+VESSEL_CATALOG_RELEASE_DIR=/path/to/releases/v1 npm run serve
+VESSEL_CATALOG_DB=/path/to/vessel-catalog.sqlite npm run serve
 ```
 
-See the [deployment guide](deployment.md) for Cloudflare R2 publishing and Fly.io container deployment.
+See the [hosting and deployment guide](deployment.md) for the Cloudflare R2 CDN layout, mirroring, and container self-hosting.
 
 The service defaults to `127.0.0.1:8787`. Set `HOST` and `PORT` to change the address, `CORS_ORIGIN` to control which origins can read responses, and `VESSEL_CATALOG_LOG=1` for request logs.
 

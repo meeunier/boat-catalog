@@ -1,16 +1,18 @@
-# Serving and Deployment Architecture
+# Hosting, Mirroring, and Self-Hosting Guide
 
-Boat Catalog splits serving into three layers so every read hits the fastest possible path with zero egress fees and atomic releases.
+Boat Catalog follows the open reference dataset model: static release files are published to Cloudflare R2 behind Cloudflare CDN (zero server compute, $0/GB egress), and consumers bring their own runtime.
 
-## Architecture
+## Recommended serving patterns
 
-| Access pattern | Served from | Why |
+| Consumer | Recommended setup | Why |
 | --- | --- | --- |
-| **Interactive autocomplete** (`@boat-catalog/search`) | Client memory (loaded once from Cloudflare R2 + CDN) | The full ~16k-model search snapshot is ~0.90 MB Brotli (~1.16 MB gzip). Fetching once from an immutable CDN URL gives **0 ms network RTT** per keystroke. |
-| **Model details & redirects** (`/v1/releases/<ver>/models/<id>.json`) | Cloudflare R2 behind Cloudflare CDN + Tiered Cache | Pre-fanned-out per-model JSON files serve directly from edge cache with zero compute and $0 R2 egress. |
-| **HTTP Search & HIN API** (`/v1/search`, `/v1/makes`, `/v1/hin`) | Warm multi-region Node container on Fly.io (`512mb` RAM) behind Cloudflare | The in-memory search index holds ~16k models (~95 MB V8 heap / ~340 MB RSS, ~560 ms index build), which exceeds typical serverless isolate limits. A warm 512 MB Node machine avoids cold starts and answers queries in a few milliseconds. |
+| **Web & mobile apps (default)** | Client-side `@boat-catalog/search` + static `catalog.v1.json` (~0.90 MB Brotli) from the public CDN (or mirrored/bundled) | Zero server compute and **0 ms network RTT** per keystroke after a one-time immutable download. |
+| **Full model spec sheets** | Static per-model JSON (`v1/releases/<ver>/models/<id>.json`) directly from CDN | Served from edge cache with zero origin compute and $0 R2 egress. |
+| **Server-side HTTP `/v1/search` API** | Bring your own container/Node host (Fly.io, Cloud Run, Railway, VPS, or inside your existing Node backend) running [`Dockerfile`](../Dockerfile) / `@boat-catalog/service` with `VESSEL_CATALOG_ORIGIN_URL` | The ~16k-model search index uses ~95 MB V8 heap (~340 MB RSS) and ~560 ms to build — it fits comfortably in a 512 MB warm Node process, but exceeds Cloudflare Workers isolate limits (128 MB RAM / short CPU budget). |
 
-## Atomic Release Layout in Cloudflare R2
+> **Fair use:** The public Cloudflare R2 CDN URL is fine for development, prototypes, and normal production traffic. High-volume production applications should mirror the release files to their own bucket/CDN or bundle `catalog.v1.json` at build time.
+
+## Atomic release layout on Cloudflare R2
 
 `boat-catalog-publish` exports every release into immutable versioned paths and flips a single short-TTL pointer strictly last:
 
@@ -29,11 +31,11 @@ v1/
     redirects/model/<old-id>.json               Cache-Control: public, max-age=31536000, immutable
 ```
 
-All exported JSON payloads are rebuilt from public schema allowlists at every nesting level. Raw SQLite files are omitted by default so public exports contain strictly allowlisted JSON (pass `--include-sqlite` only when exporting an already-public SQLite database). If any immutable object fails to upload, `v1/manifest.v1.json` is never updated. Republishing the same `catalog_version` with identical bytes is idempotent; republishing different bytes under an existing immutable version is refused unless `--force` is passed.
+All exported JSON payloads are rebuilt from public schema allowlists at every nesting level. Raw SQLite files are omitted by default so public exports contain strictly allowlisted JSON (pass `--include-sqlite` only when exporting an already-public SQLite database). Uploads execute in three phases (data objects → immutable release manifest → mutable `v1/manifest.v1.json` pointer), so a failed upload never exposes an incomplete release. Republishing the same `catalog_version` with identical bytes is idempotent; republishing different bytes under an existing immutable version is refused unless `--force` is passed.
 
-## 1. Publish a Release to Cloudflare R2
+## 1. Publishing or mirroring to Cloudflare R2
 
-Create an R2 bucket (for example `boat-catalog-data`), attach a custom domain (for example `data.boatcatalog.com`) with Cloudflare **Tiered Cache** enabled, and create an R2 API token with Object Read & Write permissions on that bucket.
+Create an R2 bucket (for example `boat-catalog-data`), attach a custom domain with Cloudflare **Tiered Cache** enabled, configure an R2 bucket CORS policy allowing `GET` and `HEAD` from `*`, and create an R2 API token with Object Read & Write permissions on that bucket.
 
 ```sh
 npm ci && npm run build
@@ -52,7 +54,7 @@ node packages/service/dist/publish-bin.js r2 \
   --release-dir /path/to/release
 ```
 
-### Instant Rollback
+### Instant rollback
 
 Because previous releases remain immutable under `v1/releases/<catalog_version>/`, rolling back flips only the top-level pointer:
 
@@ -65,9 +67,24 @@ node packages/service/dist/publish-bin.js rollback \
   --version <previous_catalog_version>
 ```
 
-## 2. Deploy the HTTP Search API on Fly.io
+## 2. Self-hosting the HTTP search API (bring your own compute)
 
-The container boots directly from `VESSEL_CATALOG_ORIGIN_URL`, verifies every artifact's SHA-256 against `manifest.v1.json`, pins the verified bytes in memory, and serves `/v1/search`, `/v1/makes`, `/v1/models/:id`, `/v1/hin/:hin`, and `/v1/snapshots/*` with Brotli and gzip negotiation.
+Boat Catalog does not operate a shared hosted `/v1/search` server. If you need server-side HTTP search instead of client-side `@boat-catalog/search`, run the provided [`Dockerfile`](../Dockerfile) on your own container or Node 22.13+ host (Fly.io, Cloud Run, Railway, a VPS, or embedded inside an existing Node backend) with **at least 512 MB RAM**.
+
+> **Why not Cloudflare Workers for `/v1/search`?** Loading and indexing the full ~16k-model search snapshot requires ~95 MB V8 heap (~340 MB RSS) and ~560 ms of startup CPU, which exceeds Workers' 128 MB isolate memory and short CPU limits. Use Workers/CDN for static files, and a warm Node process/container if you need server-side `/v1/search`.
+
+### Docker (any host: Cloud Run, Railway, Render, VPS)
+
+```sh
+docker build -t boat-catalog-api .
+docker run -p 8787:8787 \
+  -e VESSEL_CATALOG_ORIGIN_URL=https://data.boatcatalog.com/v1 \
+  boat-catalog-api
+```
+
+### Fly.io starter template
+
+A starter [`fly.toml`](../fly.toml) (warm `512mb` machine, `/v1/health` check, zero cold start) is included if you want to host your own instance on Fly.io:
 
 ```sh
 fly launch --no-deploy --copy-config
@@ -75,15 +92,9 @@ fly secrets set VESSEL_CATALOG_ORIGIN_URL=https://data.boatcatalog.com/v1
 fly deploy
 ```
 
-To add regions for lower global latency (for example US East and Europe):
+When a new catalog release is published to R2, restart your containers so they load the new `v1/manifest.v1.json`. No Docker rebuild is needed.
 
-```sh
-fly scale count 2 --region sea,iad
-```
+## 3. Recommended CDN cache rules
 
-When a new catalog release is published to R2, restart machines (`fly machine restart` or a rolling deploy) so they pick up the new `v1/manifest.v1.json`. No Docker rebuild is needed.
-
-## 3. Recommended Cloudflare Rules
-
-- **Static data domain (`data.boatcatalog.com`)**: Respect origin `Cache-Control` headers, enable **Tiered Cache**, and add CORS `Access-Control-Allow-Origin: *` via an R2 bucket CORS policy (`GET`, `HEAD`).
-- **API domain (`api.boatcatalog.com` → Fly.io)**: Respect origin `Cache-Control` (`public, max-age=60` on search/model JSON, `no-store` on `/v1/health`) so repeated queries hit Cloudflare edge cache.
+- **Static R2 custom domain:** Respect origin `Cache-Control` headers (`immutable` on `v1/releases/*`, `max-age=60, stale-while-revalidate=300` on `v1/manifest.v1.json`), enable **Tiered Cache**, and allow `GET`/`HEAD` CORS.
+- **Self-hosted API behind Cloudflare:** Respect origin `Cache-Control` (`public, max-age=60` on search/model JSON, `no-store` on `/v1/health`) so repeated queries hit edge cache.

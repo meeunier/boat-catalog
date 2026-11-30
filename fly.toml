@@ -1,4 +1,6 @@
-app = 'boat-catalog-api'
+# Optional starter template for self-hosting @boat-catalog/service on Fly.io.
+# Replace `app` with your own Fly app name and set VESSEL_CATALOG_ORIGIN_URL via `fly secrets set`.
+app = 'my-boat-catalog-api'
 primary_region = 'sea'
 
 [build]

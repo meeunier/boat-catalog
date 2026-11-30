@@ -1,49 +1,31 @@
 # Boat Catalog
 
-Boat make and model autocomplete with editable dimensions for marina bookings, boat profiles and other boating software.
+Open boat make and model dataset with a zero-dependency TypeScript search SDK and editable dimension prefill for marina bookings, boat profiles and other boating software.
 
 Boaters shouldn’t have to look up exact measurements to fill out a form. Let them type “Ranger Tugs R31CB,” pick their model and review the suggested length, beam and draft.
+
+## How it is served
+
+Boat Catalog follows the open reference dataset model: we publish the static release files on a public Cloudflare R2 CDN, and you bring your own runtime.
+
+- **Web and mobile apps (recommended, zero server compute):** Load the ~0.9 MB Brotli search snapshot once from the public CDN (or mirror/bundle it at build time) and query it locally with [`@boat-catalog/search`](packages/search/). Every keystroke searches in memory with zero network latency. Fetch pre-built per-model detail JSON files directly from the CDN when you need full specs.
+- **Server-side HTTP API (bring your own compute):** If you want an HTTP `/v1/search` endpoint, run the included [`Dockerfile`](Dockerfile) or [`@boat-catalog/service`](packages/service/) on your own container or Node host (Fly.io, Cloud Run, Railway, a VPS, or inside an existing Node backend) pointed at `VESSEL_CATALOG_ORIGIN_URL`.
+
+> **Fair use:** The public CDN release URL is free for development and normal production traffic. High-volume production apps should mirror the release files to their own bucket/CDN or bundle the snapshot at build time.
 
 ## Packages
 
 | Package | Use |
 | --- | --- |
-| [`@boat-catalog/search`](packages/search/) | Search, variant selection, dimension prefill and hull identification number decoding. |
-| [`@boat-catalog/service`](packages/service/) | Serve autocomplete, model details and downloadable snapshots over HTTP. |
+| [`@boat-catalog/search`](packages/search/) | Client-side search, variant selection, dimension prefill and hull identification number decoding. Zero dependencies; runs in browsers, Node and React Native. |
 | [`@boat-catalog/schema`](packages/schema/) | TypeScript types for catalog snapshots, model records and measurement validation. |
+| [`@boat-catalog/service`](packages/service/) | Optional self-hosted HTTP API (`Dockerfile` included) and static R2/CDN release exporter. |
 
-See the [search and HTTP reference](docs/integration.md) for options and endpoints, and the [deployment guide](docs/deployment.md) for Cloudflare R2 publishing and Fly.io serving.
+See the [search and HTTP reference](docs/integration.md) for SDK options and endpoints, and the [hosting and deployment guide](docs/deployment.md) for the CDN layout, mirroring and self-hosting.
 
-## Try it locally
+## Add it to a form (client-side, no server required)
 
-Clone this repository and open it with Node.js 22.13 or later.
-
-```sh
-npm ci
-npm run build
-npm run check
-```
-
-To run the HTTP service against a catalog release directory or SQLite file:
-
-```sh
-VESSEL_CATALOG_RELEASE_DIR=/path/to/release npm run serve
-# or
-VESSEL_CATALOG_DB=/path/to/vessel-catalog.sqlite npm run serve
-```
-
-From another terminal, search by make and model and then look up the selected record:
-
-```sh
-curl --get 'http://127.0.0.1:8787/v1/search' --data-urlencode 'q=ranger tugs r31cb'
-curl 'http://127.0.0.1:8787/v1/models/ranger-tugs-r-31-cb'
-```
-
-The first request returns suggestions. The second returns the model record, its resolved dimensions and any variants.
-
-## Add it to a form
-
-Call the HTTP service for search and lookup, or load a catalog snapshot with the TypeScript SDK and search in the browser, Node or React Native. The SDK supports aliases, common spelling mistakes and searches scoped to a make. It also supports optional grouping when several trims match the same query.
+Fetch `manifest.v1.json` from the CDN (or load a bundled snapshot directly), then fetch the immutable `catalog.v1.json` once and search locally with `@boat-catalog/search`. The SDK supports aliases, common spelling mistakes, make-scoped search and optional grouping when several trims match the same query.
 
 Show the suggestions in your form and call `prefillBoat` after the boater confirms a match. Pass a variant ID if they choose one.
 
@@ -55,7 +37,13 @@ import {
   type ModelSuggestion,
 } from '@boat-catalog/search';
 
-const response = await fetch('http://127.0.0.1:8787/v1/snapshots/catalog.v1.json');
+const origin = 'https://data.boatcatalog.com/v1';
+const manifest = await (await fetch(`${origin}/manifest.v1.json`)).json();
+const snapshotUrl = manifest.release_path
+  ? `${origin}/${manifest.release_path}/catalog.v1.json`
+  : `${origin}/catalog.v1.json`;
+
+const response = await fetch(snapshotUrl);
 if (!response.ok) throw new Error(`Catalog request failed (${response.status})`);
 const catalog = createVesselCatalog(await response.json());
 
@@ -69,9 +57,29 @@ function prefillBoat(boat: ModelSuggestion, currentFields: FieldStates, variantI
 
 Mark measurements the boater enters as `entered`. The helper preserves them and updates previous catalog values when the selection changes. If variants differ in draft, the helper can fill in the shared length and beam while leaving draft open. Keep manual entry available for missing measurements, boats that don’t match and modifications that affect the boat’s dimensions.
 
+## Self-host the HTTP service (optional)
+
+If your application needs a server-side HTTP API instead of client-side search, run `@boat-catalog/service` on any Node 22.13+ host or container with at least 512 MB RAM:
+
+```sh
+npm ci
+npm run build
+
+VESSEL_CATALOG_ORIGIN_URL=https://data.boatcatalog.com/v1 npm run serve
+# or against a local release directory / SQLite file:
+# VESSEL_CATALOG_RELEASE_DIR=/path/to/release npm run serve
+```
+
+From another terminal:
+
+```sh
+curl --get 'http://127.0.0.1:8787/v1/search' --data-urlencode 'q=ranger tugs r31cb'
+curl 'http://127.0.0.1:8787/v1/models/ranger-tugs-r-31-cb'
+```
+
 ## Development
 
-Run `npm run check` for type checking and tests.
+Run `npm run check` for type checking and tests (Node.js 22.13 or later).
 
 ## License
 
