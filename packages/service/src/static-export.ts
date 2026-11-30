@@ -1,8 +1,15 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import cc0 from './licenses/CC0-1.0.json' with { type: 'json' };
 import { compressBrotli, loadRelease, type LoadedRelease } from './release.js';
-import { ARTIFACTS, sanitizeDetails, sanitizeManifest, sanitizeSnapshot, sha256 } from './sqlite.js';
+import { ARTIFACTS, sanitizeDetails, sanitizeSnapshot, sha256 } from './sqlite.js';
+import {
+  CHANGELOG, DATA_LICENSE, DATA_NOTICE, PUBLIC_DOWNLOAD, PUBLIC_DOWNLOAD_CHECKSUM,
+  downloadChecksum, exportDigest, modelPayload, redirectPayload, releaseZip,
+} from './public-payloads.js';
+import { publicSchemas, validatePublicJson } from './public-schemas.js';
+import type { CatalogChangelog, DatasetLicense, PublicManifest } from './public-types.js';
 
 export const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 export const POINTER_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
@@ -31,14 +38,8 @@ export interface ExportStaticReleaseOptions {
   release?: LoadedRelease;
   /** Output directory where `v1/...` will be written. */
   outDir: string;
-  /**
-   * Include raw `vessel-catalog.sqlite` in the exported release when available.
-   * Default `false`: public exports emit strictly allowlisted JSON artifacts only;
-   * pass `true` only when the input SQLite database is already known to contain public tables only.
-   */
-  includeSqlite?: boolean;
-  /** Remove any existing `v1/` directory inside `outDir` before writing. Default `true`. */
-  clean?: boolean;
+  changelog?: CatalogChangelog;
+  datasetLicense?: DatasetLicense;
 }
 
 export interface ExportStaticReleaseResult {
@@ -81,12 +82,13 @@ export function exportStaticRelease(options: ExportStaticReleaseOptions): Export
     const releasePath = `releases/${catalogVersion}`;
     const releasePrefix = `v1/${releasePath}`;
 
-    if (options.clean !== false) {
-      rmSync(join(options.outDir, 'v1'), { recursive: true, force: true });
+    if (existsSync(join(options.outDir, 'v1'))) {
+      throw new Error('Export requires a fresh output directory without a v1 entry');
     }
     mkdirSync(join(options.outDir, releasePrefix, 'models'), { recursive: true });
 
     const objects: StaticObjectDescriptor[] = [];
+    const archiveFiles = new Map<string, Buffer>();
     const seenKeysLower = new Map<string, string>();
     let totalBytes = 0;
 
@@ -116,6 +118,9 @@ export function exportStaticRelease(options: ExportStaticReleaseOptions): Export
       };
       objects.push(descriptor);
       totalBytes += data.length;
+      if (!pointer && !key.endsWith(`/${PUBLIC_DOWNLOAD}`) && !key.endsWith(`/${PUBLIC_DOWNLOAD_CHECKSUM}`)) {
+        archiveFiles.set(key.slice(releasePrefix.length + 1), data);
+      }
       return descriptor;
     };
 
@@ -125,116 +130,94 @@ export function exportStaticRelease(options: ExportStaticReleaseOptions): Export
     const snapshotGz = gzipSync(snapshotJson, { level: 9 });
     const snapshotBr = compressBrotli(snapshotJson);
 
-    writeObject(`${releasePrefix}/catalog.v1.json`, snapshotJson, 'application/json; charset=utf-8');
-    const catalogGzObj = writeObject(`${releasePrefix}/${ARTIFACTS.catalog}`, snapshotGz, 'application/gzip');
-    const catalogBrObj = writeObject(`${releasePrefix}/catalog.v1.json.br`, snapshotBr, 'application/octet-stream');
+    const artifacts: PublicManifest['artifacts'] = {};
+    const writeArtifact = (name: string, body: Buffer, contentType: string) => {
+      const { bytes, sha256 } = writeObject(`${releasePrefix}/${name}`, body, contentType);
+      artifacts[name] = { bytes, sha256 };
+    };
+    const jsonType = 'application/json; charset=utf-8';
+    writeArtifact('catalog.v1.json', snapshotJson, jsonType);
+    writeArtifact(ARTIFACTS.catalog, snapshotGz, 'application/gzip');
+    writeArtifact('catalog.v1.json.br', snapshotBr, 'application/octet-stream');
 
-    // 2. Deeply allowlisted details archive (gzip, brotli).
     const cleanDetails = sanitizeDetails(release.details);
     const detailsJson = Buffer.from(JSON.stringify(cleanDetails));
-    const detailsGz = gzipSync(detailsJson, { level: 9 });
-    const detailsBr = compressBrotli(detailsJson);
+    writeArtifact(ARTIFACTS.details, gzipSync(detailsJson, { level: 9 }), 'application/gzip');
+    writeArtifact('details.v1.json.br', compressBrotli(detailsJson), 'application/octet-stream');
 
-    const detailsGzObj = writeObject(`${releasePrefix}/${ARTIFACTS.details}`, detailsGz, 'application/gzip');
-    const detailsBrObj = writeObject(`${releasePrefix}/details.v1.json.br`, detailsBr, 'application/octet-stream');
-
-    // 3. Optional SQLite database (opt-in only; omitted by default so public exports stay pure allowlisted JSON).
-    const sqliteArtifact = options.includeSqlite === true ? release.artifacts.get(ARTIFACTS.sqlite) : undefined;
-    const sqliteObj = sqliteArtifact
-      ? writeObject(`${releasePrefix}/${ARTIFACTS.sqlite}`, sqliteArtifact.body, 'application/vnd.sqlite3')
-      : undefined;
-
-    // 4. Pre-fanned-out per-model JSON files for zero-compute CDN detail lookups.
-    let modelCount = 0;
     for (const [modelId, detail] of Object.entries(cleanDetails.models)) {
       assertSafeId(modelId, 'model id');
-      const make = release.catalog.getMake(detail.make_id);
-      const dimensions = release.catalog.resolveDimensions({ modelId });
-      const variants = release.catalog.listVariants(modelId).map((variant) => ({
-        ...variant,
-        dimensions: release.catalog.resolveDimensions({ modelId, variantId: variant.id }),
-      }));
-      const payload = Buffer.from(JSON.stringify({
-        catalogVersion,
-        make: make ? { id: make.id, name: make.name } : null,
-        model: detail,
-        dimensions,
-        variants,
-      }));
-      writeObject(`${releasePrefix}/models/${modelId}.json`, payload, 'application/json; charset=utf-8');
-      modelCount++;
+      const payload = Buffer.from(JSON.stringify(modelPayload(release.catalog, detail)));
+      writeObject(`${releasePrefix}/models/${modelId}.json`, payload, jsonType);
     }
-
-    // 5. Redirect & tombstone files so static CDN / edge callers can resolve old IDs cleanly.
-    let redirectCount = 0;
     for (const redirect of cleanSnapshot.redirects) {
       if (redirect.entity !== 'make' && redirect.entity !== 'model') {
-        throw new Error(`Refusing to export unsupported redirect entity: "${String(redirect.entity)}"`);
+        throw new Error('Refusing to export unsupported redirect entity');
       }
       assertSafeId(redirect.old_id, 'redirect old_id');
-      const resolved = release.catalog.resolveId(redirect.old_id, redirect.entity);
-      const payload = Buffer.from(JSON.stringify({
-        catalogVersion,
-        entity: redirect.entity,
-        oldId: redirect.old_id,
-        status: resolved.status,
-        id: resolved.id,
-        chain: resolved.chain,
-        reason: resolved.reason ?? redirect.reason,
-      }));
-      writeObject(`${releasePrefix}/redirects/${redirect.entity}/${redirect.old_id}.json`, payload, 'application/json; charset=utf-8');
-      redirectCount++;
+      const payload = Buffer.from(JSON.stringify(redirectPayload(release.catalog, redirect)));
+      writeObject(`${releasePrefix}/redirects/${redirect.entity}/${redirect.old_id}.json`, payload, jsonType);
     }
 
-    // 6. Sanitized manifest with accurate checksums for every exported artifact.
-    const artifactsManifest: Record<string, { bytes: number; sha256: string }> = {
-      [ARTIFACTS.catalog]: { bytes: catalogGzObj.bytes, sha256: catalogGzObj.sha256 },
-      'catalog.v1.json.br': { bytes: catalogBrObj.bytes, sha256: catalogBrObj.sha256 },
-      [ARTIFACTS.details]: { bytes: detailsGzObj.bytes, sha256: detailsGzObj.sha256 },
-      'details.v1.json.br': { bytes: detailsBrObj.bytes, sha256: detailsBrObj.sha256 },
-      ...(sqliteObj ? { [ARTIFACTS.sqlite]: { bytes: sqliteObj.bytes, sha256: sqliteObj.sha256 } } : {}),
-    };
-
-    // Hash every immutable payload (including per-model and redirect JSON) so the release
-    // manifest commits to the entire exported tree.
-    const exportSha256 = sha256(
-      objects
-        .map((obj) => `${obj.key}:${obj.sha256}`)
-        .sort()
-        .join('\n'),
-    );
-
-    const exportedManifest = sanitizeManifest({
-      ...release.manifest,
-      format: 'vessel-catalog.manifest',
+    for (const [name, schema] of Object.entries(publicSchemas)) {
+      writeArtifact(name, Buffer.from(`${JSON.stringify(schema, null, 2)}\n`), jsonType);
+    }
+    const changelog = options.changelog ?? {
+      format: 'vessel-catalog.changelog',
       version: 1,
       catalog_version: catalogVersion,
-      generated_at: release.catalog.generatedAt,
-      export_sha256: exportSha256,
-      release_path: releasePath,
-      counts: {
-        makes: release.catalog.counts.makes,
-        models: release.catalog.counts.models,
-        variants: release.catalog.counts.variants,
-        families: new Set(cleanSnapshot.models.map((m) => m.family).filter(Boolean)).size,
-        redirects: cleanSnapshot.redirects.length,
-      },
-      artifacts: artifactsManifest,
-    });
-    const manifestBytes = Buffer.from(`${JSON.stringify(exportedManifest, null, 2)}\n`);
+      previous_catalog_version: null,
+      summary: 'Initial catalog snapshot.',
+      changes: [],
+    };
+    validatePublicJson('changelog', changelog);
+    writeArtifact(CHANGELOG, Buffer.from(`${JSON.stringify(changelog, null, 2)}\n`), jsonType);
 
-    // Immutable release manifest + mutable top-level pointer (uploaded strictly last).
-    writeObject(`${releasePrefix}/${ARTIFACTS.manifest}`, manifestBytes, 'application/json; charset=utf-8', false);
-    writeObject(`v1/${ARTIFACTS.manifest}`, manifestBytes, 'application/json; charset=utf-8', true);
+    const license: DatasetLicense = options.datasetLicense ?? cc0;
+    const textType = 'text/plain; charset=utf-8';
+    writeArtifact(DATA_LICENSE, Buffer.from(license.text), textType);
+    if (license.notices !== undefined) writeArtifact(DATA_NOTICE, Buffer.from(license.notices), textType);
+    const counts = {
+      makes: cleanSnapshot.makes.length,
+      models: cleanSnapshot.models.length,
+      variants: cleanSnapshot.models.reduce((total, model) => total + (model.variants?.length ?? 0), 0),
+      families: new Set(cleanSnapshot.models.map((model) => model.family).filter(Boolean)).size,
+      redirects: cleanSnapshot.redirects.length,
+    };
+    const exportedManifest: PublicManifest = {
+      format: 'vessel-catalog.manifest',
+      version: 1,
+      schema_version: '2.0',
+      catalog_version: catalogVersion,
+      generated_at: release.catalog.generatedAt,
+      release_path: releasePath,
+      export_sha256: exportDigest(objects.map(({ key, sha256 }) => [key, sha256])),
+      counts,
+      artifacts,
+      download: PUBLIC_DOWNLOAD,
+      dataset_license: {
+        id: license.id,
+        url: license.url,
+        file: DATA_LICENSE,
+        ...(license.notices === undefined ? {} : { notices: DATA_NOTICE }),
+      },
+    };
+    validatePublicJson('schemas/manifest.v1.schema.json', exportedManifest);
+    const manifestBytes = Buffer.from(`${JSON.stringify(exportedManifest, null, 2)}\n`);
+    writeObject(`${releasePrefix}/${ARTIFACTS.manifest}`, manifestBytes, jsonType);
+    const archive = releaseZip(archiveFiles);
+    writeObject(`${releasePrefix}/${PUBLIC_DOWNLOAD}`, archive, 'application/zip');
+    writeObject(`${releasePrefix}/${PUBLIC_DOWNLOAD_CHECKSUM}`, downloadChecksum(archive), textType);
+    writeObject(`v1/${ARTIFACTS.manifest}`, manifestBytes, jsonType, true);
 
     return {
       catalogVersion,
       releasePath,
       outDir: options.outDir,
       counts: {
-        makes: release.catalog.counts.makes,
-        models: modelCount,
-        redirects: redirectCount,
+        makes: counts.makes,
+        models: counts.models,
+        redirects: counts.redirects,
         objects: objects.length,
         totalBytes,
       },

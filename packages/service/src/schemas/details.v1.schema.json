@@ -1,0 +1,224 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Boat Catalog public model details",
+  "type": "object",
+  "properties": {
+    "format": {"const": "vessel-catalog.details"},
+    "version": {"const": 1},
+    "catalog_version": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+    "generated_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2}))?$"},
+    "makes": {
+      "type": "object",
+      "propertyNames": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+      "additionalProperties": {"$ref": "#/definitions/make"}
+    },
+    "models": {
+      "type": "object",
+      "propertyNames": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+      "additionalProperties": {"$ref": "#/definitions/model"}
+    },
+    "redirects": {"type": "array", "items": {"$ref": "#/definitions/redirect"}}
+  },
+  "required": [
+    "format",
+    "version",
+    "catalog_version",
+    "generated_at",
+    "makes",
+    "models"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "make": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "name": {"type": "string"},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "mic_codes": {"type": "array", "items": {"type": "string"}},
+        "country": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "founded_year": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "status": {"type": "string", "enum": ["active", "defunct", "acquired", "unknown"]},
+        "parent_group": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "website": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "vessel_categories": {"type": "array", "items": {"type": "string"}},
+        "notes": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      },
+      "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "make_id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "family": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "model": {"type": "string"},
+        "full_name": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "vessel_type": {
+          "type": "string",
+          "enum": [
+            "power",
+            "sail",
+            "motor_sailer",
+            "catamaran_power",
+            "catamaran_sail",
+            "trimaran",
+            "trawler",
+            "express_cruiser",
+            "flybridge",
+            "sedan",
+            "center_console",
+            "cuddy_cabin",
+            "bowrider",
+            "sportfish",
+            "pilothouse",
+            "walkaround",
+            "rib",
+            "dinghy",
+            "other"
+          ]
+        },
+        "hull_configuration": {"anyOf": [{"type": "string", "enum": ["monohull", "catamaran", "trimaran", "pontoon"]}, {"type": "null"}]},
+        "hull_material": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "first_year": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "last_year": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "production_status": {"anyOf": [{"type": "string", "enum": ["in_production", "discontinued", "unknown"]}, {"type": "null"}]},
+        "units_built": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "designer": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "ce_category": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "country_of_origin": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "loa_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "loa_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "loa_raw": {
+          "description": "Optional display text. Use the numeric field for calculations.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "loa_basis": {
+          "description": "Measurement definition, including applicable equipment or configuration when stated.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "hull_length_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "hull_length_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "lwl_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "lwl_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "beam_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "beam_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "beam_raw": {
+          "description": "Optional display text. Use the numeric field for calculations.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "draft_min_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "draft_max_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "draft_min_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "draft_max_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "draft_raw": {
+          "description": "Optional display text. Use the numeric field for calculations.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "draft_basis": {
+          "description": "Measurement definition, including applicable equipment or configuration when stated.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "air_draft_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "air_draft_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "freeboard_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "headroom_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "deadrise_deg": {"description": "Degrees.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "displacement_kg": {"description": "Kilograms.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "dry_weight_kg": {"description": "Kilograms.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "ballast_kg": {"description": "Kilograms.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "fuel_capacity_l": {"description": "Litres.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "water_capacity_l": {"description": "Litres.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "holding_tank_l": {"description": "Litres.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "propulsion_type": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "standard_engine": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "max_hp": {"description": "Horsepower.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "cruise_speed_kn": {"description": "Knots.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "max_speed_kn": {"description": "Knots.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "range_nm": {"description": "Nautical miles.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "rig_type": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "keel_type": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "sail_area_sqm": {"description": "Square metres.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "i_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "j_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "p_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "e_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "ballast_ratio": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "sa_disp_ratio": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "disp_len_ratio": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "cabins": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "berths": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "heads": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "max_passengers": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "shore_power": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "notes": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "variants": {"type": "array", "items": {"$ref": "#/definitions/variant"}}
+      },
+      "required": ["id", "make_id", "model", "vessel_type"],
+      "additionalProperties": false
+    },
+    "variant": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "name": {"type": "string"},
+        "variant_type": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "first_year": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "last_year": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "loa_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "loa_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "loa_raw": {
+          "description": "Optional display text. Use the numeric field for calculations.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "loa_basis": {
+          "description": "Measurement definition, including applicable equipment or configuration when stated.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "beam_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "beam_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "draft_min_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "draft_max_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "draft_min_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "draft_max_mm": {"description": "Integer millimetres.", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "draft_raw": {
+          "description": "Optional display text. Use the numeric field for calculations.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "draft_basis": {
+          "description": "Measurement definition, including applicable equipment or configuration when stated.",
+          "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+        "air_draft_ft": {"description": "Decimal feet.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "displacement_kg": {"description": "Kilograms.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "ballast_kg": {"description": "Kilograms.", "anyOf": [{"type": "number"}, {"type": "null"}]},
+        "keel_type": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "propulsion_type": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "standard_engine": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "notes": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      },
+      "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "redirect": {
+      "type": "object",
+      "properties": {
+        "entity": {"enum": ["make", "model"]},
+        "old_id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "new_id": {
+          "anyOf": [{"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"}, {"type": "null"}],
+          "description": "Replacement in the same namespace. Null records a withdrawal with no replacement."
+        },
+        "reason": {"type": "string"},
+        "redirected_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2}))?$"
+        }
+      },
+      "required": ["entity", "old_id", "new_id", "reason", "redirected_at"],
+      "additionalProperties": false
+    }
+  }
+}

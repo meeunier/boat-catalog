@@ -1,0 +1,162 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Boat Catalog public search snapshot",
+  "type": "object",
+  "properties": {
+    "format": {"const": "vessel-catalog.snapshot"},
+    "version": {"const": 1},
+    "catalog_version": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+    "generated_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2}))?$"},
+    "makes": {"type": "array", "items": {"$ref": "#/definitions/make"}},
+    "models": {"type": "array", "items": {"$ref": "#/definitions/model"}},
+    "redirects": {"type": "array", "items": {"$ref": "#/definitions/redirect"}}
+  },
+  "required": [
+    "format",
+    "version",
+    "catalog_version",
+    "generated_at",
+    "makes",
+    "models",
+    "redirects"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "make": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "name": {"type": "string"},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "mic_codes": {"type": "array", "items": {"type": "string"}},
+        "country": {"type": "string"},
+        "status": {"type": "string", "enum": ["active", "defunct", "acquired", "unknown"]}
+      },
+      "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "make_id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "family": {"type": "string"},
+        "model": {"type": "string"},
+        "full_name": {"type": "string"},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "vessel_type": {
+          "type": "string",
+          "enum": [
+            "power",
+            "sail",
+            "motor_sailer",
+            "catamaran_power",
+            "catamaran_sail",
+            "trimaran",
+            "trawler",
+            "express_cruiser",
+            "flybridge",
+            "sedan",
+            "center_console",
+            "cuddy_cabin",
+            "bowrider",
+            "sportfish",
+            "pilothouse",
+            "walkaround",
+            "rib",
+            "dinghy",
+            "other"
+          ]
+        },
+        "hull_configuration": {"type": "string", "enum": ["monohull", "catamaran", "trimaran", "pontoon"]},
+        "first_year": {"type": "integer"},
+        "last_year": {"type": "integer"},
+        "dims": {"$ref": "#/definitions/dimensions"},
+        "variants": {"type": "array", "items": {"$ref": "#/definitions/variant"}},
+        "prefill_holds": {
+          "description": "Measurements visible for reference only. Consumers must exclude them from automatic prefill.",
+          "type": "array",
+          "items": {"enum": ["loa", "beam", "draft"]},
+          "uniqueItems": true
+        },
+        "prominence": {"type": "number", "minimum": 0, "maximum": 100},
+        "group_id": {"type": "string", "minLength": 1},
+        "group_label": {"type": "string"}
+      },
+      "required": ["id", "make_id", "model", "vessel_type", "dims"],
+      "additionalProperties": false
+    },
+    "variant": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "name": {"type": "string"},
+        "variant_type": {"type": "string"},
+        "first_year": {"type": "integer"},
+        "last_year": {"type": "integer"},
+        "dims": {"$ref": "#/definitions/dimensions"},
+        "prefill_holds": {
+          "description": "Measurements visible for reference only. Consumers must exclude them from automatic prefill.",
+          "type": "array",
+          "items": {"enum": ["loa", "beam", "draft"]},
+          "uniqueItems": true
+        }
+      },
+      "required": ["id", "name", "dims"],
+      "additionalProperties": false
+    },
+    "dimensions": {
+      "type": "object",
+      "properties": {
+        "loa_ft": {"description": "Decimal feet.", "type": "number"},
+        "loa_mm": {"description": "Integer millimetres.", "type": "integer"},
+        "loa_raw": {"description": "Optional display text. Use the numeric field for calculations.", "type": "string"},
+        "loa_basis": {
+          "description": "Measurement definition, including applicable equipment or configuration when stated.",
+          "type": "string"
+        },
+        "beam_ft": {"description": "Decimal feet.", "type": "number"},
+        "beam_mm": {"description": "Integer millimetres.", "type": "integer"},
+        "beam_raw": {"description": "Optional display text. Use the numeric field for calculations.", "type": "string"},
+        "draft_min_ft": {"description": "Decimal feet.", "type": "number"},
+        "draft_min_mm": {"description": "Integer millimetres.", "type": "integer"},
+        "draft_max_ft": {"description": "Decimal feet.", "type": "number"},
+        "draft_max_mm": {"description": "Integer millimetres.", "type": "integer"},
+        "draft_raw": {"description": "Optional display text. Use the numeric field for calculations.", "type": "string"},
+        "draft_basis": {
+          "description": "Measurement definition, including applicable equipment or configuration when stated.",
+          "type": "string"
+        },
+        "air_draft_ft": {"description": "Decimal feet.", "type": "number"},
+        "air_draft_mm": {"description": "Integer millimetres.", "type": "integer"},
+        "displacement_kg": {"description": "Kilograms.", "type": "number"},
+        "ballast_kg": {"description": "Kilograms.", "type": "number"},
+        "fuel_capacity_l": {"description": "Litres.", "type": "number"},
+        "water_capacity_l": {"description": "Litres.", "type": "number"},
+        "holding_tank_l": {"description": "Litres.", "type": "number"},
+        "keel_type": {"type": "string"},
+        "propulsion_type": {"type": "string"}
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "redirect": {
+      "type": "object",
+      "properties": {
+        "entity": {"enum": ["make", "model"]},
+        "old_id": {"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
+        "new_id": {
+          "anyOf": [{"type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]+$"}, {"type": "null"}],
+          "description": "Replacement in the same namespace. Null records a withdrawal with no replacement."
+        },
+        "reason": {"type": "string"},
+        "redirected_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2}))?$"
+        }
+      },
+      "required": ["entity", "old_id", "new_id", "reason", "redirected_at"],
+      "additionalProperties": false
+    }
+  }
+}

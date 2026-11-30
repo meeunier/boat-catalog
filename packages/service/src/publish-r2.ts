@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { ARTIFACTS } from './sqlite.js';
 import { POINTER_CACHE_CONTROL, type StaticObjectDescriptor } from './static-export.js';
+import { parsePublicManifest, validateDisclosureTerms, verifyPublicExport } from './verify-public-release.js';
 
 export interface R2PublishConfig {
   /** Cloudflare R2 endpoint (for example `https://<account_id>.r2.cloudflarestorage.com`) or S3-compatible endpoint. */
@@ -17,12 +17,8 @@ export interface R2PublishConfig {
   maxAttempts?: number;
   /** Print/return the upload plan without sending any HTTP requests. */
   dryRun?: boolean;
-  /**
-   * Allow overwriting an existing immutable release prefix whose manifest differs.
-   * Default `false`: refuses to overwrite differing bytes under an immutable URL to prevent
-   * CDN cache / manifest checksum drift.
-   */
-  force?: boolean;
+  /** Required by publication. Private literals to check in public data and changelog text. */
+  disclosureTerms?: readonly string[];
   /** Custom `fetch` implementation (tests). */
   fetchImpl?: typeof fetch;
 }
@@ -67,6 +63,7 @@ export function signS3Request(params: {
   payloadSha256: string;
   contentType?: string;
   cacheControl?: string;
+  ifNoneMatch?: string;
   now?: Date;
 }): { url: string; headers: Record<string, string> } {
   const region = params.region ?? 'auto';
@@ -82,6 +79,7 @@ export function signS3Request(params: {
   };
   if (params.cacheControl) headersToSign['cache-control'] = params.cacheControl;
   if (params.contentType) headersToSign['content-type'] = params.contentType;
+  if (params.ifNoneMatch) headersToSign['if-none-match'] = params.ifNoneMatch;
 
   const sortedKeys = Object.keys(headersToSign).sort();
   const canonicalHeaders = sortedKeys.map((k) => `${k}:${headersToSign[k]!.trim()}\n`).join('');
@@ -115,6 +113,7 @@ export function signS3Request(params: {
   };
   if (params.contentType) headers['Content-Type'] = params.contentType;
   if (params.cacheControl) headers['Cache-Control'] = params.cacheControl;
+  if (params.ifNoneMatch) headers['If-None-Match'] = params.ifNoneMatch;
 
   return { url: `${parsed.origin}${path}`, headers };
 }
@@ -148,6 +147,7 @@ async function putObjectWithRetry(
         payloadSha256: object.sha256,
         contentType: object.contentType,
         cacheControl: object.cacheControl,
+        ...(!object.pointer ? { ifNoneMatch: '*' } : {}),
       });
       const res = await fetchImpl(signed.url, {
         method: 'PUT',
@@ -155,6 +155,11 @@ async function putObjectWithRetry(
         body: new Uint8Array(body),
       });
       if (res.ok) return;
+      if (!object.pointer && res.status === 412) {
+        const existing = await fetchExistingObjectSha256(object.key, config, fetchImpl);
+        if (existing === object.sha256) return;
+        throw new NonRetryablePublishError(`Refusing to overwrite immutable object at ${object.key} with different bytes`);
+      }
       const errText = await res.text().catch(() => '');
       const message = `PUT ${object.key} failed with HTTP ${res.status}${errText ? `: ${errText.slice(0, 200)}` : ''}`;
       if (res.status < 500 && res.status !== 429) throw new NonRetryablePublishError(message);
@@ -222,9 +227,12 @@ export async function publishToR2(
   objects: readonly StaticObjectDescriptor[],
   config: R2PublishConfig,
 ): Promise<R2PublishResult> {
-  const immutable = objects.filter((obj) => !obj.pointer);
-  const pointers = objects.filter((obj) => obj.pointer);
-  const totalBytes = objects.reduce((sum, obj) => sum + obj.bytes, 0);
+  const descriptors = objects.map((object) => ({ ...object }));
+  const disclosureTerms = validateDisclosureTerms(config.disclosureTerms);
+  const verified = verifyPublicExport(descriptors, { disclosureTerms });
+  const immutable = descriptors.filter((obj) => !obj.pointer);
+  const pointers = descriptors.filter((obj) => obj.pointer);
+  const totalBytes = descriptors.reduce((sum, obj) => sum + obj.bytes, 0);
 
   if (config.dryRun) {
     return { uploaded: 0, pointersUploaded: 0, skippedImmutable: false, totalBytes, dryRun: true };
@@ -242,9 +250,9 @@ export async function publishToR2(
     if (existingHash !== null) {
       if (existingHash === releaseManifest.sha256) {
         skippedImmutable = true;
-      } else if (!config.force) {
+      } else {
         throw new Error(
-          `Refusing to overwrite immutable release at ${releaseManifest.key} with different bytes (existing ${existingHash.slice(0, 12)}, new ${releaseManifest.sha256.slice(0, 12)}); publish a new catalog_version or pass force: true`,
+          `Refusing to overwrite immutable release at ${releaseManifest.key} with different bytes (existing ${existingHash.slice(0, 12)}, new ${releaseManifest.sha256.slice(0, 12)}); publish a new catalog_version`,
         );
       }
     }
@@ -257,17 +265,17 @@ export async function publishToR2(
   // 3. Flip the mutable top-level pointer strictly last.
   if (!skippedImmutable) {
     await runPool(immutableData, concurrency, async (obj) => {
-      const body = readFileSync(obj.filePath);
+      const body = verified.get(obj.key)!;
       await putObjectWithRetry(obj, body, config, fetchImpl);
     });
     if (releaseManifest) {
-      const body = readFileSync(releaseManifest.filePath);
+      const body = verified.get(releaseManifest.key)!;
       await putObjectWithRetry(releaseManifest, body, config, fetchImpl);
     }
   }
 
   for (const pointer of pointers) {
-    const body = readFileSync(pointer.filePath);
+    const body = verified.get(pointer.key)!;
     await putObjectWithRetry(pointer, body, config, fetchImpl);
   }
 
@@ -285,7 +293,7 @@ export async function publishToR2(
  * (`v1/releases/<catalogVersion>/manifest.v1.json`) back onto the top-level `v1/manifest.v1.json` pointer.
  */
 export async function rollbackR2Release(catalogVersion: string, config: R2PublishConfig): Promise<{ catalogVersion: string; sha256: string }> {
-  if (!/^[A-Za-z0-9._-]+$/.test(catalogVersion)) {
+  if (!/^[A-Za-z0-9._-]+$/.test(catalogVersion) || catalogVersion === '.' || catalogVersion === '..') {
     throw new Error(`Invalid catalog_version: "${catalogVersion}"`);
   }
   const fetchImpl = config.fetchImpl ?? fetch;
@@ -305,7 +313,7 @@ export async function rollbackR2Release(catalogVersion: string, config: R2Publis
     throw new Error(`Cannot roll back to ${catalogVersion}: GET ${sourceKey} returned HTTP ${getRes.status}`);
   }
   const manifestBytes = Buffer.from(await getRes.arrayBuffer());
-  const parsed = JSON.parse(manifestBytes.toString('utf8')) as { catalog_version?: unknown };
+  const parsed = parsePublicManifest(manifestBytes);
   if (parsed.catalog_version !== catalogVersion) {
     throw new Error(`Manifest at ${sourceKey} has catalog_version "${String(parsed.catalog_version)}", expected "${catalogVersion}"`);
   }
