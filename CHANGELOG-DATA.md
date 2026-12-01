@@ -1,5 +1,75 @@
 # Boat Catalog Data Changelog
 
+## 2026.12.01-9d3858d4e360 (2026-12-01)
+
+Previous release: `2026.12.01-48dcd6616703`.
+
+The Beneteau Oceanis 40 now shows a draft of 6.234 ft for the long keel and 5.085 ft for the short keel. This release also restores available draft and beam measurements on other models and corrects draft ranges for several lifting and swing keels.
+
+| Records | Previous | This release | Change |
+| --- | ---: | ---: | ---: |
+| Makes | 2,063 | 2,063 | 0 |
+| Models | 17,608 | 17,608 | 0 |
+| Variants | 5,906 | 5,882 | −24 |
+| Redirects | 4,270 | 4,270 | 0 |
+
+### Updated models (54)
+
+- `beneteau-oceanis-331` beam — → 11.32 ft; variants 2 updated
+- `beneteau-oceanis-34` draft updated; variants 2 updated
+- `beneteau-oceanis-343` beam — → 11.42 ft; variants 3 updated
+- `beneteau-oceanis-373` beam — → 12.3 ft; variants 2 updated
+- `beneteau-oceanis-38` draft updated
+- `beneteau-oceanis-38-1` draft updated
+- `beneteau-oceanis-393` beam — → 12.99 ft; variants 2 updated
+- `beneteau-oceanis-40` draft updated; variants 2 updated
+- `beneteau-oceanis-411` beam — → 12.93 ft; variants 1 updated
+- `beneteau-oceanis-423` beam — → 12.79 ft; variants 2 updated
+- `beneteau-oceanis-42cc` beam — → 12.83 ft; variants 2 updated
+- `beneteau-oceanis-45` draft updated
+- `beneteau-oceanis-473` beam — → 14.14 ft; variants 2 updated
+- `cutwater-c-24-c-sc` variants 1 updated
+- `cutwater-c-24-cw-dc-2019` variants 1 removed
+- `cutwater-c-24-dc` variants 1 removed
+- `cutwater-c-242-coupe` variants 1 removed
+- `cutwater-c-288-c-cb` variants 1 removed
+- `cutwater-c-288-cb` draft updated; variants 1 removed
+- `cutwater-c-302-c-sc` variants 1 updated
+- `cutwater-c-308-c-cb` variants 1 removed
+- `cutwater-c-308-cb` draft updated; variants 1 removed
+- `cutwater-c-32-cb` variants 1 removed
+- `grand-banks-32-sedan-1965` variants 1 removed
+- `grand-banks-36-classic-1965` variants 1 updated
+- `grand-banks-41-heritage-eu-2009` variants 1 removed
+- `grand-banks-42-classic-1975` variants 1 updated
+- `grand-banks-42-europa` variants 1 updated
+- `grand-banks-42-motor-yacht-1987` variants 1 updated
+- `grand-banks-43-heritage-eu-2013` variants 1 removed
+- `grand-banks-46-motor-yacht-1990` variants 1 removed
+- `grand-banks-47-heritage-cl-2007` variants 1 removed
+- `grand-banks-47-heritage-eu-2007` variants 1 removed
+- `grand-banks-48-motor-yacht` variants 1 removed
+- `grand-banks-49-classic-1980` variants 1 removed
+- `grand-banks-49-motor-yacht-1986` variants 1 removed
+- `grand-banks-50` variants 1 removed
+- `grand-banks-52-europa-1998` variants 1 removed
+- `grand-banks-54-heritage-eu-2013` variants 1 removed
+- `grand-banks-57-europa` variants 1 removed
+- `grand-banks-58-classic-1990` variants 1 removed
+- `grand-banks-58-motor-yacht-1990` variants 1 removed
+- `jeanneau-sun-odyssey-349` beam — → 11.29 ft; draft updated; variants 3 updated
+- `jeanneau-sun-odyssey-379` beam — → 12.34 ft; variants 3 updated
+- `jeanneau-sun-odyssey-409` beam — → 13.09 ft; variants 2 updated
+- `jeanneau-sun-odyssey-439` beam — → 13.91 ft; variants 2 updated
+- `ranger-tugs-r-23` variants 1 removed
+- `ranger-tugs-r-25` variants 1 removed
+- `ranger-tugs-r-27-ob` variants 4 updated
+- `riviera-3600-sport-yacht` variants 1 added
+- `sea-ray-280-sundancer-2001` variants 1 updated
+- `sea-ray-290-sundancer-1998` variants 1 updated
+- `sea-ray-330-sundancer-1995` variants 1 updated
+- `sea-ray-340-sundancer-2003` variants 1 updated
+
 ## 2026.12.01-48dcd6616703 (2026-12-01)
 
 Previous release: `2026.12.01-b57758a09ddb`.
