@@ -68,7 +68,7 @@ Web and mobile apps normally load `catalog.v1.json` once from the static CDN and
 
 ```sh
 # Boot directly from a static CDN/R2 origin (recommended for containers)
-VESSEL_CATALOG_ORIGIN_URL=https://data.boatcatalog.com/v1 npm run serve
+VESSEL_CATALOG_ORIGIN_URL=https://data.catalog.boats/v1 npm run serve
 # Or serve a local release directory or SQLite file
 VESSEL_CATALOG_RELEASE_DIR=/path/to/releases/v1 npm run serve
 VESSEL_CATALOG_DB=/path/to/vessel-catalog.sqlite npm run serve

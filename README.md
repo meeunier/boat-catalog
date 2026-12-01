@@ -36,7 +36,7 @@ import {
   type ModelSuggestion,
 } from '@boat-catalog/search';
 
-const origin = 'https://your-catalog-mirror.example/v1';
+const origin = 'https://data.catalog.boats/v1';
 const manifest = await (await fetch(`${origin}/manifest.v1.json`)).json();
 const snapshotUrl = manifest.release_path
   ? `${origin}/${manifest.release_path}/catalog.v1.json`
