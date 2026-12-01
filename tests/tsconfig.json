@@ -3,6 +3,7 @@
   "compilerOptions": {
     "rootDir": ".",
     "outDir": "../dist-tests",
+    "lib": ["ES2022", "DOM"],
     "types": ["node"]
   },
   "include": ["**/*.ts"],
@@ -10,6 +11,7 @@
   "references": [
     { "path": "../packages/schema" },
     { "path": "../packages/search" },
+    { "path": "../packages/browser" },
     { "path": "../packages/service" }
   ]
 }

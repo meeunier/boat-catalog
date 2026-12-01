@@ -11,6 +11,7 @@
   "workspaces": [
     "packages/schema",
     "packages/search",
+    "packages/browser",
     "packages/service"
   ],
   "scripts": {

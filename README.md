@@ -16,6 +16,7 @@ Boat Catalog uses versioned static files. See the [deployment guide](docs/deploy
 | Package | Use |
 | --- | --- |
 | [`@boat-catalog/search`](packages/search/) | Client-side search, variant selection, dimension prefill and hull identification number decoding. Zero dependencies; runs in browsers, Node and React Native. |
+| [`@boat-catalog/browser`](packages/browser/) | Browser helpers: load and index the snapshot in a Web Worker, and list search results in place below a text field. |
 | [`@boat-catalog/schema`](packages/schema/) | TypeScript types for catalog snapshots, model records and measurement validation. |
 | [`@boat-catalog/service`](packages/service/) | Optional self-hosted HTTP API (`Dockerfile` included) and static R2/CDN release exporter. |
 
