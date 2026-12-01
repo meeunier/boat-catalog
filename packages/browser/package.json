@@ -1,0 +1,27 @@
+{
+  "name": "@boat-catalog/browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser helpers for Boat Catalog: load and index the snapshot in a Web Worker, and list search results in place for plain HTML forms.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": ["./dist/worker.js"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "default": "./dist/worker.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@boat-catalog/schema": "0.1.0",
+    "@boat-catalog/search": "0.1.0"
+  }
+}

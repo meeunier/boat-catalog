@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/schema" },
     { "path": "packages/search" },
+    { "path": "packages/browser" },
     { "path": "packages/service" }
   ]
 }

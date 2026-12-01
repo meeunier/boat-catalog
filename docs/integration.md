@@ -43,6 +43,12 @@ Values marked for reference only are excluded from prefill and listed in `heldFi
 
 **HIN.** The decoder reads the format in use since August 1984: MIC, serial, a month letter A to L, a production-year digit and a two-digit model year. Spaces, hyphens and a two-letter country prefix are ignored. Older formats are reported as `format: 'unsupported'` with the MIC still extracted. The builder comes from the catalog's `mic_codes`. When several builders share a MIC, the result lists them all in `makeCandidates` and leaves `make` null.
 
+## Browser helpers
+
+[`@boat-catalog/browser`](../packages/browser/) keeps the page responsive while the catalog loads. `createCatalogClient(endpoint, options?)` resolves the manifest, fetches the snapshot, and parses and indexes it in a Web Worker. It returns the `VesselCatalog` queries above as promises. Indexing the full catalog blocks a thread for about half a second on a fast laptop, so run it in the worker, not on the page. When a worker cannot start, the client indexes on the main thread with the same API.
+
+`createInlineCombobox(options)` lists results in place below a text field, following the WAI-ARIA combobox pattern with list autocomplete. The list can fill and scroll inside a fixed space, so typing never moves the rest of the form. See the [package README](../packages/browser/README.md) for markup and options.
+
 ## HTTP service (optional, self-hosted)
 
 Web and mobile apps normally load `catalog.v1.json` once from the static CDN and query it client-side with `@boat-catalog/search` (zero server compute). If you want a server-side HTTP API instead, run `@boat-catalog/service` on your own Node 22.13+ host or container (512 MB+ RAM):
