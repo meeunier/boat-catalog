@@ -29,12 +29,20 @@ The SDK runs in browsers, Node and React Native (Hermes). The ranking is determi
 
 `searchAll` also tries every split of a leading make name or alias followed by the model (`ranger r31cb`, `searay sundancer 320`, `gb 42 classic`). A query that is only a make lists that make's models.
 
-**Simplify.** `searchAll` and `searchModels` accept `simplify: true` (default false, so results and golden orderings are unchanged without it). Matching models that share a make, vessel type and `group_id` collapse into their top-ranked member, which carries `groupedCount`, `groupLabel` and `groupMembers` (rank order, itself first) when it stands for more than one model. A member stays on its own ahead of the collapsed remainder when its canonical designation (never an alias) has at least one distinguishing token (absent from `groupLabel` or from a matched sibling) and either (a) the query matches its designation, full name, or `<make or alias> <designation>` exactly (`Bennington 22 LFB`, `Bennington Marine 22 LFB`), or (b) the query contains every token of its designation and one of those tokens is absent from both `groupLabel` and every matched sibling (`Bennington 22 LFB Limited`). Base queries whose tokens all appear in `groupLabel` and every sibling (`Lagoon 380`, `Catalina 30`) still collapse. Both the in-memory and SQLite FTS engines share this rule (`exactTrimFlags`). `limit` counts results after grouping.
+**Search modes.** `searchAll` and `searchModels` accept `mode: 'models' | 'grouped' | 'variants'` (default `'models'`):
 
-**Inline variants.** Pass `variants: 'inline'` to SDK calls to `searchAll` or `searchModels` to list published configurations alongside base models. The option also works with the worker-backed browser client.
+- `'models'`: one row per published model (no series grouping, no inline variants).
+- `'grouped'`: equivalent to `simplify: true` — collapses sibling models sharing a `group_id` into one representative without expanding variants.
+- `'variants'`: equivalent to `variants: 'inline'` — lists published configurations alongside base models.
+
+Passing `mode` alongside a conflicting `simplify` or `variants` option throws a `TypeError` (or returns HTTP `400` from the service).
+
+**Simplify.** `searchAll` and `searchModels` accept `simplify: true` (or `mode: 'grouped'`; default false, so results and golden orderings are unchanged without it). Matching models that share a make, vessel type and `group_id` collapse into their top-ranked member, which carries `groupedCount`, `groupLabel` and `groupMembers` (rank order, itself first) when it stands for more than one model. A member stays on its own ahead of the collapsed remainder when its canonical designation (never an alias) has at least one distinguishing token (absent from `groupLabel` or from a matched sibling) and either (a) the query matches its designation, full name, or `<make or alias> <designation>` exactly (`Bennington 22 LFB`, `Bennington Marine 22 LFB`), or (b) the query contains every token of its designation and one of those tokens is absent from both `groupLabel` and every matched sibling (`Bennington 22 LFB Limited`). Base queries whose tokens all appear in `groupLabel` and every sibling (`Lagoon 380`, `Catalina 30`) still collapse. Both the in-memory and SQLite FTS engines share this rule (`exactTrimFlags`). `limit` counts results after grouping.
+
+**Inline variants.** Pass `mode: 'variants'` or `variants: 'inline'` to SDK calls to `searchAll` or `searchModels` (or to the HTTP service with `engine=memory`) to list published configurations alongside base models. The option also works with the worker-backed browser client.
 
 ```ts
-const rows = catalog.searchAll('Catalina 30', { variants: 'inline' });
+const rows = catalog.searchAll('Catalina 30', { mode: 'variants' });
 const keyFor = (row: (typeof rows)[number]) => JSON.stringify([row.id, row.variantId]);
 const dimensionsFor = (row: (typeof rows)[number]) =>
   catalog.resolveDimensions({ modelId: row.id, variantId: row.variantId });
@@ -42,7 +50,7 @@ const dimensionsFor = (row: (typeof rows)[number]) =>
 
 Use `displayName` for the label and both IDs for row identity. Each variant row includes its published `variantName`, variant ID and measurements eligible for prefill. A base row has no variant ID. `variantCount` counts the parent model’s configurations on either row. Two configurations with the same published name can have the same label.
 
-Global queries that exactly match a make name and empty make listings return base rows. The result limit counts both types of row. With `simplify: true`, only base rows are grouped. Length bounds apply to the published base length or the effective length of each configuration independently. Omit `variants` for model-only results.
+When a base model matches ahead of its own configurations, those configurations stay clustered immediately beneath their parent row in rank order; a configuration that matches more specifically than its parent stays at its higher rank. Global queries that exactly match a make name and empty make listings return base rows. The result limit counts both types of row. When `simplify: true` and `variants: 'inline'` are combined directly, surviving base models keep their variants below them and variants of collapsed sibling models are suppressed unless the query matches them directly. Length bounds apply to the published base length or the effective length of each configuration independently. Omit `mode` and `variants` for model-only results.
 
 ### Prefill and variants
 
@@ -86,8 +94,8 @@ The service loads the release into memory at startup, SQLite file included. All 
 | `GET /v1/manifest` | Release manifest with artifact checksums. |
 | `GET /v1/makes?q=&limit=` | Make autocomplete. |
 | `GET /v1/makes/:makeId/families?q=` | Families under a make. Follows make redirects (`redirectedFrom`). |
-| `GET /v1/makes/:makeId/models?q=&family=&limit=&simplify=` | Models under a make. |
-| `GET /v1/search?q=&make=&type=&min_loa_ft=&max_loa_ft=&limit=&engine=memory\|fts&simplify=` | Global ranked autocomplete. `type` accepts a comma-separated list for the memory engine. With `make` and no `q`, both engines list the make's models in display-name order. `min_loa_ft` and `max_loa_ft` match a model when its own LOA or any variant's own LOA satisfies every bound given, in both engines. `simplify=1` (or `true`) collapses floorplan/series groups in both engines (`groupedCount`, `groupLabel`, `groupMembers`) and adds `"simplify": true` to the response; without it responses are unchanged. |
+| `GET /v1/makes/:makeId/models?q=&family=&limit=&mode=&simplify=&variants=` | Models under a make. Accepts `mode=models\|grouped\|variants`, `simplify=1`, and `variants=none\|inline`. Echoes `mode` when supplied, `simplify: true` when grouping is active, and `variants: "inline"` when variants are expanded. |
+| `GET /v1/search?q=&make=&type=&min_loa_ft=&max_loa_ft=&limit=&engine=memory\|fts&mode=&simplify=&variants=` | Global ranked autocomplete. `type` accepts a comma-separated list for the memory engine. With `make` and no `q`, both engines list the make's models in display-name order. `min_loa_ft` and `max_loa_ft` match a model when its own LOA or any variant's own LOA satisfies every bound given, in both engines (with `variants=inline`, each row is checked against its own effective LOA). `mode=models\|grouped\|variants` selects the result granularity (and echoes `"mode"` in the response); `mode=grouped` (or `simplify=1`/`true`) collapses floorplan/series groups in both engines (`groupedCount`, `groupLabel`, `groupMembers`) and adds `"simplify": true`; `mode=variants` (or `variants=inline`) lists published configurations alongside base models on `engine=memory` (adding `"variants": "inline"`) and returns `400` on `engine=fts`. Conflicting `mode`/`simplify`/`variants` parameters return `400`. Without these parameters, responses are unchanged. |
 | `GET /v1/models/:id?variant=` | Full record, resolved dimensions, variants with dimensions. A redirected ID returns 200 with `redirectedFrom` and `redirectChain`. A tombstoned ID returns 410. |
 | `GET /v1/hin/:hin` | HIN decoding and builder match. |
 | `GET /v1/snapshots/catalog.v1.json.gz`, `catalog.v1.json.br`, `details.v1.json.gz`, `details.v1.json.br`, `vessel-catalog.sqlite` | Downloads as stored, with a strong `ETag` (SHA-256) and `If-None-Match` → 304. `Cache-Control: public, max-age=60, must-revalidate`. Only `?v=<sha256>` equal to the served representation's SHA-256 (its `ETag` value) gives `public, max-age=31536000, immutable`; any other `?v=`, including a catalog version, does not. |

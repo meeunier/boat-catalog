@@ -38,6 +38,45 @@ export interface FamilySuggestion {
 }
 
 export type VariantSearchMode = 'none' | 'inline';
+export const SEARCH_MODES = ['models', 'grouped', 'variants'] as const;
+export type SearchMode = (typeof SEARCH_MODES)[number];
+
+export interface SearchPresentationOptions {
+  /**
+   * High-level result granularity:
+   * - `'models'`: one row per model (default)
+   * - `'grouped'`: collapse floorplan/series groups (`simplify: true`, `variants: 'none'`)
+   * - `'variants'`: list published configurations alongside base models (`variants: 'inline'`)
+   */
+  mode?: SearchMode;
+  /** Collapse matching models of one floorplan/series group into one suggestion (default false). */
+  simplify?: boolean;
+  /** List configurations as separate results (default `'none'`). */
+  variants?: VariantSearchMode;
+}
+
+/** Resolve `mode`, `simplify` and `variants` into the effective flags, rejecting invalid or conflicting combinations. */
+export function resolveSearchOptions(options: SearchPresentationOptions = {}): { simplify: boolean; variants: VariantSearchMode } {
+  const { mode, simplify, variants } = options;
+  if (mode !== undefined && !(SEARCH_MODES as readonly string[]).includes(mode)) {
+    throw new TypeError(`Unsupported search mode "${String(mode)}"; expected ${SEARCH_MODES.join(', ')}`);
+  }
+  if (variants !== undefined && variants !== 'none' && variants !== 'inline') {
+    throw new TypeError(`Unsupported variants option "${String(variants)}"; expected none or inline`);
+  }
+  if (mode !== undefined) {
+    const expectedSimplify = mode === 'grouped';
+    const expectedVariants: VariantSearchMode = mode === 'variants' ? 'inline' : 'none';
+    if (simplify !== undefined && simplify !== expectedSimplify) {
+      throw new TypeError(`mode "${mode}" conflicts with simplify=${String(simplify)}`);
+    }
+    if (variants !== undefined && variants !== expectedVariants) {
+      throw new TypeError(`mode "${mode}" conflicts with variants="${variants}"`);
+    }
+    return { simplify: expectedSimplify, variants: expectedVariants };
+  }
+  return { simplify: simplify ?? false, variants: variants ?? 'none' };
+}
 
 export interface ModelSuggestion {
   /** Parent model ID, including when this row describes a variant. */
@@ -77,13 +116,9 @@ export interface ModelSuggestion {
 }
 
 /** Options of `searchModels`. */
-export interface SearchModelsOptions {
+export interface SearchModelsOptions extends SearchPresentationOptions {
   family?: string | null;
   limit?: number;
-  /** Collapse matching models of one floorplan/series group into one suggestion (default false). */
-  simplify?: boolean;
-  /** List configurations as separate results (default `'none'`). */
-  variants?: VariantSearchMode;
 }
 
 export interface VariantSummary {
@@ -162,22 +197,12 @@ export interface ResolvedDimensions {
   heldValues: Partial<Record<string, number | string>>;
 }
 
-export interface SearchAllOptions {
+export interface SearchAllOptions extends SearchPresentationOptions {
   makeId?: string | null;
   vesselType?: VesselType | readonly VesselType[] | null;
   minLoaFt?: number | null;
   maxLoaFt?: number | null;
   limit?: number;
-  /**
-   * Collapse matching models that share a make, vessel type and floorplan/series group
-   * (`group_id` in the snapshot) into their top-ranked member, with `groupedCount`,
-   * `groupLabel` and `groupMembers`. A member the query names exactly by a token its siblings
-   * and the group label lack (`Bennington 22 LFB`) stays on its own. `limit` counts results
-   * after grouping. Default false: results are unchanged.
-   */
-  simplify?: boolean;
-  /** List configurations as separate results (default `'none'`). */
-  variants?: VariantSearchMode;
 }
 
 export interface VesselCatalog {
@@ -469,9 +494,43 @@ function groupKeyOf({ model, variant }: ModelEntry): string | null {
 }
 
 /**
+ * Group inline variant rows immediately after their parent base model when the base model
+ * itself ranks ahead of them, preserving relative variant order and prefix consistency across
+ * `limit` values. Variants that outrank their base (or whose base is absent) stay in place.
+ */
+function clusterInlineVariants(ranked: readonly RankedModel[]): RankedModel[] {
+  const variantsByModel = new Map<string, RankedModel[]>();
+  for (const item of ranked) {
+    if (!item.entry.variant) continue;
+    const list = variantsByModel.get(item.entry.model.id);
+    if (list) list.push(item);
+    else variantsByModel.set(item.entry.model.id, [item]);
+  }
+  if (variantsByModel.size === 0) return ranked as RankedModel[];
+  const out: RankedModel[] = [];
+  const done = new Set<RankedModel>();
+  for (const item of ranked) {
+    if (done.has(item)) continue;
+    done.add(item);
+    out.push(item);
+    if (item.entry.variant) continue;
+    const children = variantsByModel.get(item.entry.model.id);
+    if (!children) continue;
+    for (const child of children) {
+      if (done.has(child)) continue;
+      done.add(child);
+      out.push(child);
+    }
+  }
+  return out;
+}
+
+/**
  * Collapse ranked models (best first) by floorplan/series group and take `limit` results.
  * Where a group first appears, the members the query names exactly (`exactTrimFlags`) come
- * first on their own, then the best-ranked remaining member stands for the rest.
+ * first on their own, then the best-ranked remaining member stands for the rest. When inline
+ * variant rows are also present, surviving base rows keep their variants directly below them
+ * and variants belonging to collapsed sibling models are suppressed.
  */
 function simplifyRanked(
   ranked: readonly RankedModel[],
@@ -480,7 +539,14 @@ function simplifyRanked(
   describe: (entry: ModelEntry, score: number, label: string | null) => ModelSuggestion,
 ): ModelSuggestion[] {
   const members = new Map<string, RankedModel[]>();
+  const variantsByModel = new Map<string, RankedModel[]>();
   for (const item of ranked) {
+    if (item.entry.variant) {
+      const list = variantsByModel.get(item.entry.model.id);
+      if (list) list.push(item);
+      else variantsByModel.set(item.entry.model.id, [item]);
+      continue;
+    }
     const key = groupKeyOf(item.entry);
     if (!key) continue;
     const list = members.get(key);
@@ -489,14 +555,33 @@ function simplifyRanked(
   }
   const out: ModelSuggestion[] = [];
   const done = new Set<RankedModel>();
+  const collapsedModelIds = new Set<string>();
+  const emitVariants = (modelId: string): void => {
+    const children = variantsByModel.get(modelId);
+    if (!children) return;
+    for (const child of children) {
+      if (out.length >= limit) break;
+      if (done.has(child)) continue;
+      done.add(child);
+      out.push(describe(child.entry, child.score, child.label));
+    }
+  };
   for (const item of ranked) {
     if (out.length >= limit) break;
     if (done.has(item)) continue;
+    if (item.entry.variant) {
+      done.add(item);
+      if (!collapsedModelIds.has(item.entry.model.id)) {
+        out.push(describe(item.entry, item.score, item.label));
+      }
+      continue;
+    }
     const key = groupKeyOf(item.entry);
     const group = key ? (members.get(key) ?? []).filter((member) => !done.has(member)) : [];
     if (group.length <= 1) {
       done.add(item);
       out.push(describe(item.entry, item.score, item.label));
+      emitVariants(item.entry.model.id);
       continue;
     }
     for (const member of group) done.add(member);
@@ -511,17 +596,23 @@ function simplifyRanked(
     const flags = exactTrimFlags(query, makeNames, item.entry.model.group_label ?? null,
       group.map((member) => ({ model: member.entry.model.model, fullName: member.entry.model.full_name ?? null })));
     for (const member of group.filter((_, index) => flags[index])) {
-      if (out.length < limit) out.push(toSuggestion(member.entry, member.score, member.label));
+      if (out.length < limit) {
+        out.push(describe(member.entry, member.score, member.label));
+        emitVariants(member.entry.model.id);
+      }
     }
     const rest = group.filter((_, index) => !flags[index]);
     const head = rest[0];
-    if (!head || out.length >= limit) continue;
-    out.push(rest.length === 1 ? toSuggestion(head.entry, head.score, head.label) : {
-      ...toSuggestion(head.entry, head.score, head.label),
+    if (!head) continue;
+    for (const collapsed of rest.slice(1)) collapsedModelIds.add(collapsed.entry.model.id);
+    if (out.length >= limit) continue;
+    out.push(rest.length === 1 ? describe(head.entry, head.score, head.label) : {
+      ...describe(head.entry, head.score, head.label),
       groupedCount: rest.length,
       groupLabel: head.entry.model.group_label ?? null,
       groupMembers: rest.map((member) => ({ id: member.entry.model.id, name: member.entry.model.model })),
     });
+    emitVariants(head.entry.model.id);
   }
   return out;
 }
@@ -714,12 +805,13 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
   }
 
   function finishSearch(
-    ranked: RankedModel[], query: string, options: Pick<SearchModelsOptions, 'limit' | 'simplify'>,
+    ranked: RankedModel[], query: string, options: { limit?: number | undefined; simplify: boolean; variants: VariantSearchMode },
   ): ModelSuggestion[] {
     ranked.sort(compareModels);
     const limit = clampLimit(options.limit);
     if (options.simplify) return simplifyRanked(ranked, query, limit, toSearchSuggestion);
-    return ranked.slice(0, limit).map(({ entry, score, label }) => toSearchSuggestion(entry, score, label));
+    const ordered = options.variants === 'inline' ? clusterInlineVariants(ranked) : ranked;
+    return ordered.slice(0, limit).map(({ entry, score, label }) => toSearchSuggestion(entry, score, label));
   }
 
   function queryOf(tokens: string[], reading: QueryReading, relaxed: boolean): PreparedQuery {
@@ -977,25 +1069,31 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     query = '',
     options: SearchModelsOptions = {},
   ): ModelSuggestion[] {
+    const { simplify, variants } = resolveSearchOptions(options);
     const hasQuery = !!prepare(query ?? '').compact;
     const resolved = resolveId(makeId, 'make');
-    const makeEntry = resolved.id === null ? undefined : indexFor(hasQuery ? options.variants : undefined).makes.get(resolved.id);
+    const makeEntry = resolved.id === null ? undefined : indexFor(hasQuery ? variants : undefined).makes.get(resolved.id);
     if (!makeEntry) return [];
     const familyKey = options.family ? slugify(options.family) : null;
     const pool = familyKey ? makeEntry.models.filter((entry) => entry.familyKey === familyKey) : makeEntry.models;
     const ranked: RankedModel[] = hasQuery
       ? rankModels(query, pool, makeEntry.vocab, familyKey === null)
       : pool.map((entry) => ({ entry, score: 0, label: null }));
-    return finishSearch(ranked, query ?? '', options);
+    return finishSearch(ranked, query ?? '', { limit: options.limit, simplify, variants });
   }
 
-  function passesFilters(entry: ModelEntry, options: SearchAllOptions, types: Set<string> | null): boolean {
+  function passesFilters(
+    entry: ModelEntry,
+    options: SearchAllOptions,
+    types: Set<string> | null,
+    variants: VariantSearchMode,
+  ): boolean {
     if (types && !types.has(entry.model.vessel_type)) return false;
     const min = options.minLoaFt ?? null;
     const max = options.maxLoaFt ?? null;
     if (min !== null || max !== null) {
       const fits = (loa: number): boolean => (min === null || loa >= min) && (max === null || loa <= max);
-      if (options.variants === 'inline' && !entry.variant) {
+      if (variants === 'inline' && !entry.variant) {
         const modelLoa = entry.model.dims.loa_ft;
         return typeof modelLoa === 'number' && fits(modelLoa);
       }
@@ -1162,11 +1260,12 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
   }
 
   function searchAll(query: string, options: SearchAllOptions = {}): ModelSuggestion[] {
+    const { simplify, variants } = resolveSearchOptions(options);
     const prepared = prepare(query ?? '');
     const types = options.vesselType
       ? new Set<string>(typeof options.vesselType === 'string' ? [options.vesselType] : options.vesselType)
       : null;
-    const index = indexFor(prepared.compact ? options.variants : undefined);
+    const index = indexFor(prepared.compact ? variants : undefined);
     const makeId = options.makeId ? resolveId(options.makeId, 'make').id : null;
     const scopedMake = makeId === null ? undefined : index.makes.get(makeId);
     if (options.makeId && !scopedMake) return [];
@@ -1174,7 +1273,7 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     const makePool = scopedMake ? [scopedMake] : [...index.makes.values()];
     const best = new Map<ModelEntry, RankedModel>();
     const offer = (entry: ModelEntry, score: number, label: string | null): void => {
-      if (!passesFilters(entry, options, types)) return;
+      if (!passesFilters(entry, options, types, variants)) return;
       const current = best.get(entry);
       if (!current || score > current.score) best.set(entry, { entry, score, label });
     };
@@ -1207,7 +1306,7 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
         if (best.size === 0 && fuzzyReadings.some(needsRelaxed)) runFuzzy(true);
       }
     }
-    return finishSearch([...best.values()], query ?? '', options);
+    return finishSearch([...best.values()], query ?? '', { limit: options.limit, simplify, variants });
   }
 
   function listVariants(modelId: string): VariantSummary[] {
