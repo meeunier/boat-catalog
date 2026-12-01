@@ -1,5 +1,8 @@
 import { VESSEL_TYPES, type VesselType } from '@boat-catalog/schema';
-import { MAX_LIMIT, type ModelSuggestion } from '@boat-catalog/search';
+import {
+  MAX_LIMIT, resolveSearchOptions, SEARCH_MODES,
+  type ModelSuggestion, type SearchMode, type VariantSearchMode,
+} from '@boat-catalog/search';
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { loadRelease, type Artifact, type LoadedRelease, type LoadReleaseOptions } from './release.js';
 import { ARTIFACTS, ftsSearch, sha256 } from './sqlite.js';
@@ -48,14 +51,60 @@ function parseText(params: URLSearchParams, name: string): string {
   return value;
 }
 
-/** Boolean query flag: `1`, `true` or `yes` (any case) turn it on; absent, `0`, `false` or `no` leave it off. */
-function parseFlag(params: URLSearchParams, name: string): boolean {
+/** Optional boolean query flag: `1`/`true`/`yes` -> true, `0`/`false`/`no` -> false, absent/empty -> undefined. */
+function parseOptionalFlag(params: URLSearchParams, name: string): boolean | undefined {
   const raw = params.get(name);
-  if (raw === null || raw === '') return false;
+  if (raw === null || raw === '') return undefined;
   const value = raw.toLowerCase();
   if (value === '1' || value === 'true' || value === 'yes') return true;
   if (value === '0' || value === 'false' || value === 'no') return false;
   throw new HttpError(400, 'invalid_parameter', `${name} must be 1, true, 0 or false`);
+}
+
+function parseSearchMode(params: URLSearchParams): SearchMode | undefined {
+  const raw = params.get('mode');
+  if (raw === null || raw === '') return undefined;
+  if ((SEARCH_MODES as readonly string[]).includes(raw)) return raw as SearchMode;
+  throw new HttpError(400, 'invalid_parameter', `mode must be ${SEARCH_MODES.join(', ')}`);
+}
+
+function parseVariantsMode(params: URLSearchParams): VariantSearchMode | undefined {
+  const raw = params.get('variants');
+  if (raw === null || raw === '') return undefined;
+  if (raw === 'none' || raw === 'inline') return raw;
+  throw new HttpError(400, 'invalid_parameter', 'variants must be none or inline');
+}
+
+function parseSearchPresentation(params: URLSearchParams): {
+  mode: SearchMode | undefined;
+  simplify: boolean;
+  variants: VariantSearchMode;
+} {
+  const mode = parseSearchMode(params);
+  const simplify = parseOptionalFlag(params, 'simplify');
+  const variants = parseVariantsMode(params);
+  try {
+    const resolved = resolveSearchOptions({
+      ...(mode !== undefined ? { mode } : {}),
+      ...(simplify !== undefined ? { simplify } : {}),
+      ...(variants !== undefined ? { variants } : {}),
+    });
+    return { mode, ...resolved };
+  } catch (error) {
+    throw new HttpError(400, 'invalid_parameter', error instanceof Error ? error.message : String(error));
+  }
+}
+
+function presentationResponseFields(presentation: {
+  mode: SearchMode | undefined;
+  simplify: boolean;
+  variants: VariantSearchMode;
+}): Record<string, unknown> {
+  return {
+    ...(presentation.mode ? { mode: presentation.mode } : {}),
+    ...(presentation.simplify ? { simplify: true } : {}),
+    ...(presentation.variants === 'inline' ? { variants: 'inline' } : {}),
+  };
 }
 
 function parseLength(params: URLSearchParams, name: string): number | null {
@@ -249,9 +298,14 @@ export function createRequestHandler(release: LoadedRelease, options: Pick<Servi
       if (sub === 'models') {
         const q = parseText(params, 'q');
         const family = parseText(params, 'family') || null;
-        const simplify = parseFlag(params, 'simplify');
-        const results = catalog.searchModels(make.id, q, { family, limit: parseLimit(params), simplify });
-        sendJson(req, res, 200, simplify ? { make, redirectedFrom, query: q, family, simplify, results } : { make, redirectedFrom, query: q, family, results });
+        const presentation = parseSearchPresentation(params);
+        const results = catalog.searchModels(make.id, q, {
+          family,
+          limit: parseLimit(params),
+          simplify: presentation.simplify,
+          variants: presentation.variants,
+        });
+        sendJson(req, res, 200, { make, redirectedFrom, query: q, family, ...presentationResponseFields(presentation), results });
         return;
       }
       throw new HttpError(404, 'not_found', `no route for ${url.pathname}`);
@@ -268,16 +322,27 @@ export function createRequestHandler(release: LoadedRelease, options: Pick<Servi
       const types = parseTypes(params);
       const limit = parseLimit(params);
       const engine = params.get('engine') ?? 'memory';
-      const simplify = parseFlag(params, 'simplify');
+      const presentation = parseSearchPresentation(params);
       let makeId: string | null = null;
       if (make) makeId = makeOr404(pathId(make, 'make')).make.id;
       let results: ModelSuggestion[];
       if (engine === 'memory') {
-        results = catalog.searchAll(q, { makeId, vesselType: types, minLoaFt, maxLoaFt, limit, simplify });
+        results = catalog.searchAll(q, {
+          makeId,
+          vesselType: types,
+          minLoaFt,
+          maxLoaFt,
+          limit,
+          simplify: presentation.simplify,
+          variants: presentation.variants,
+        });
       } else if (engine === 'fts') {
         if (!release.db) throw new HttpError(400, 'engine_unavailable', 'the fts engine needs the SQLite database');
         if (types && types.length > 1) throw new HttpError(400, 'invalid_parameter', 'the fts engine accepts one type');
-        results = ftsSearch(release.db, q, { makeId, vesselType: types?.[0] ?? null, minLoaFt, maxLoaFt, limit, simplify })
+        if (presentation.variants === 'inline') {
+          throw new HttpError(400, 'invalid_parameter', 'the fts engine does not support inline variants; use engine=memory');
+        }
+        results = ftsSearch(release.db, q, { makeId, vesselType: types?.[0] ?? null, minLoaFt, maxLoaFt, limit, simplify: presentation.simplify })
           .map((hit) => {
             const suggestion = catalog.describeModel(hit.id);
             if (!suggestion) return null;
@@ -290,7 +355,7 @@ export function createRequestHandler(release: LoadedRelease, options: Pick<Servi
       } else {
         throw new HttpError(400, 'invalid_parameter', 'engine must be memory or fts');
       }
-      sendJson(req, res, 200, simplify ? { query: q, engine, simplify, results } : { query: q, engine, results });
+      sendJson(req, res, 200, { query: q, engine, ...presentationResponseFields(presentation), results });
       return;
     }
     if (resource === 'models' && id && !sub) {

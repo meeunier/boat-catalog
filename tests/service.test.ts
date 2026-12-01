@@ -278,13 +278,24 @@ describe('service: release directory', () => {
   });
 
   test('GET /v1/search validates input', async () => {
-    for (const query of ['', '?q=a&limit=0', '?q=a&limit=abc', '?q=a&limit=101', '?q=a&type=hovercraft', '?q=a&min_loa_ft=-1', '?q=a&min_loa_ft=40&max_loa_ft=30', '?q=a&engine=elastic', `?q=${'x'.repeat(201)}`]) {
+    for (const query of [
+      '', '?q=a&limit=0', '?q=a&limit=abc', '?q=a&limit=101', '?q=a&type=hovercraft',
+      '?q=a&min_loa_ft=-1', '?q=a&min_loa_ft=40&max_loa_ft=30', '?q=a&engine=elastic', `?q=${'x'.repeat(201)}`,
+      '?q=a&mode=unknown', '?q=a&variants=expanded', '?q=a&simplify=maybe',
+      '?q=a&mode=grouped&variants=inline', '?q=a&mode=grouped&simplify=0',
+      '?q=a&mode=variants&simplify=1', '?q=a&mode=variants&variants=none',
+      '?q=a&mode=models&simplify=1', '?q=a&mode=models&variants=inline',
+      '?q=a&engine=fts&mode=variants', '?q=a&engine=fts&variants=inline',
+    ]) {
       const res = await request(server, `/v1/search${query}`);
       assert.equal(res.status, 400, query);
       assert.equal(res.json<{ error: { code: string; status: number } }>().error.status, 400);
       assert.equal(res.headers['access-control-allow-origin'], '*');
     }
     assert.equal((await request(server, '/v1/search?q=a&make=nope')).status, 404);
+    for (const query of ['?q=a&mode=unknown', '?q=a&variants=expanded', '?q=a&mode=grouped&variants=inline', '?q=a&mode=variants&simplify=1']) {
+      assert.equal((await request(server, `/v1/makes/beneteau/models${query}`)).status, 400, query);
+    }
   });
 
   test('GET /v1/models/:id returns specs and variants while stripping non-public fields', async () => {
@@ -440,6 +451,155 @@ describe('service: database only and custom CORS', () => {
   test('model lookups behave like the release-directory mode', async () => {
     const res = await request(server, '/v1/models/ranger-r31cb');
     assert.equal(res.json<{ model: { id: string } }>().model.id, 'ranger-tugs-r-31-cb');
+  });
+});
+
+describe('service: search modes', () => {
+  const modeSnapshot: CatalogSnapshotV1 = {
+    format: 'vessel-catalog.snapshot',
+    version: 1,
+    catalog_version: 'search-modes-example',
+    generated_at: '2026-12-01T00:00:00Z',
+    redirects: [],
+    makes: [{ id: 'example', name: 'Example' }, { id: 'rival', name: 'Rival' }],
+    models: [
+      {
+        id: 'example-30',
+        make_id: 'example',
+        family: 'Coastal',
+        model: '30',
+        group_id: 'example-30-series',
+        group_label: 'Example 30',
+        vessel_type: 'sail',
+        prefill_holds: ['beam'],
+        dims: { loa_ft: 30, beam_ft: 10, draft_max_ft: 5.5 },
+        variants: [
+          { id: 'shoal', name: 'Shoal draft', dims: { draft_max_ft: 4.2 } },
+          { id: 'twin', name: 'Twin keel', dims: { draft_max_ft: 3.5 } },
+        ],
+      },
+      {
+        id: 'example-30-mk-ii',
+        make_id: 'example',
+        family: 'Coastal',
+        model: '30 Mk II',
+        group_id: 'example-30-series',
+        group_label: 'Example 30',
+        vessel_type: 'sail',
+        dims: { loa_ft: 30.5, draft_max_ft: 5.5 },
+        variants: [{ id: 'shoal', name: 'Shoal draft', dims: { draft_max_ft: 4.1 } }],
+      },
+      {
+        id: 'rival-example-30',
+        make_id: 'rival',
+        model: 'Example 30',
+        vessel_type: 'power',
+        dims: { loa_ft: 30, draft_max_ft: 2.5 },
+      },
+    ],
+  };
+  let server: ReturnType<typeof createServer>;
+  before(async () => {
+    const dir = join(tmp.path, 'modes-release');
+    writeSyntheticRelease(dir, modeSnapshot);
+    server = createServer({ releaseDir: dir });
+    await listen(server);
+  });
+  after(() => close(server));
+
+  test('GET /v1/search supports models, grouped and variants modes and distinct ETags', async () => {
+    type Row = { id: string; variantId?: string; variantName?: string; displayName: string; draftFt: number | null; beamFt: number | null; groupedCount?: number };
+    type Body = { mode?: string; simplify?: boolean; variants?: string; results: Row[] };
+
+    const omitted = await request(server, '/v1/search?q=Example%2030&make=example');
+    const omittedBody = omitted.json<Body>();
+    assert.equal(omitted.status, 200);
+    assert.equal('mode' in omittedBody, false);
+    assert.equal('simplify' in omittedBody, false);
+    assert.equal('variants' in omittedBody, false);
+    assert.deepEqual(omittedBody.results.map((r) => [r.id, r.variantId]), [['example-30', undefined], ['example-30-mk-ii', undefined]]);
+
+    const models = await request(server, '/v1/search?q=Example%2030&make=example&mode=models');
+    assert.equal(models.status, 200);
+    assert.equal(models.json<Body>().mode, 'models');
+    assert.deepEqual(models.json<Body>().results, omittedBody.results);
+
+    const grouped = await request(server, '/v1/search?q=Example%2030&make=example&mode=grouped');
+    const groupedBody = grouped.json<Body>();
+    assert.equal(grouped.status, 200);
+    assert.equal(groupedBody.mode, 'grouped');
+    assert.equal(groupedBody.simplify, true);
+    assert.equal(groupedBody.results.length, 1);
+    assert.equal(groupedBody.results[0]?.id, 'example-30');
+    assert.equal(groupedBody.results[0]?.groupedCount, 2);
+    assert.equal(groupedBody.results[0]?.variantId, undefined);
+
+    const ftsGrouped = await request(server, '/v1/search?q=Example%2030&make=example&engine=fts&mode=grouped');
+    assert.equal(ftsGrouped.status, 200);
+    assert.equal(ftsGrouped.json<Body>().mode, 'grouped');
+    assert.equal(ftsGrouped.json<Body>().results.length, 1);
+    assert.equal(ftsGrouped.json<Body>().results[0]?.groupedCount, 2);
+
+    const expanded = await request(server, '/v1/search?q=Example%2030&mode=variants&limit=10');
+    const expandedBody = expanded.json<Body>();
+    assert.equal(expanded.status, 200);
+    assert.equal(expandedBody.mode, 'variants');
+    assert.equal(expandedBody.variants, 'inline');
+    // `example-30` stays clustered with its shoal and twin keel variants ahead of `rival-example-30`.
+    assert.deepEqual(expandedBody.results.slice(0, 4).map((r) => [r.id, r.variantId]), [
+      ['example-30', undefined],
+      ['example-30', 'shoal'],
+      ['example-30', 'twin'],
+      ['rival-example-30', undefined],
+    ]);
+    // Composite (id, variantId) keys are unique across the whole response.
+    const keys = expandedBody.results.map((r) => JSON.stringify([r.id, r.variantId ?? null]));
+    assert.equal(new Set(keys).size, keys.length);
+
+    // Every variant row round-trips into GET /v1/models/:id?variant= with identical prefill-eligible dimensions.
+    for (const row of expandedBody.results.filter((r) => r.variantId)) {
+      const detail = await request(server, `/v1/models/${encodeURIComponent(row.id)}?variant=${encodeURIComponent(row.variantId!)}`);
+      assert.equal(detail.status, 200);
+      const dims = detail.json<{ dimensions: { draftFt: number | null; beamFt: number | null; variantRequired: boolean } }>().dimensions;
+      assert.equal(dims.variantRequired, false);
+      assert.equal(dims.draftFt, row.draftFt);
+      assert.equal(dims.beamFt, row.beamFt);
+    }
+
+    // `variants=inline` produces the same results as `mode=variants` and distinct ETags per mode.
+    const inlineParam = await request(server, '/v1/search?q=Example%2030&make=example&variants=inline');
+    assert.equal(inlineParam.status, 200);
+    assert.equal(inlineParam.json<Body>().variants, 'inline');
+    assert.notEqual(omitted.headers.etag, models.headers.etag);
+    assert.notEqual(models.headers.etag, grouped.headers.etag);
+    assert.notEqual(grouped.headers.etag, inlineParam.headers.etag);
+  });
+
+  test('GET /v1/makes/:makeId/models supports mode and variants parameters', async () => {
+    type Row = { id: string; variantId?: string; groupedCount?: number };
+    type Body = { mode?: string; simplify?: boolean; variants?: string; results: Row[] };
+
+    const grouped = await request(server, '/v1/makes/example/models?q=30&mode=grouped');
+    assert.equal(grouped.status, 200);
+    assert.equal(grouped.json<Body>().mode, 'grouped');
+    assert.equal(grouped.json<Body>().results.length, 1);
+    assert.equal(grouped.json<Body>().results[0]?.groupedCount, 2);
+
+    const variants = await request(server, '/v1/makes/example/models?q=30&mode=variants');
+    assert.equal(variants.status, 200);
+    assert.equal(variants.json<Body>().mode, 'variants');
+    assert.equal(variants.json<Body>().variants, 'inline');
+    assert.deepEqual(variants.json<Body>().results.map((r) => [r.id, r.variantId]), [
+      ['example-30', undefined],
+      ['example-30', 'shoal'],
+      ['example-30', 'twin'],
+      ['example-30-mk-ii', undefined],
+      ['example-30-mk-ii', 'shoal'],
+    ]);
+
+    const direct = await request(server, '/v1/makes/example/models?q=30%20twin%20keel&variants=inline');
+    assert.equal(direct.status, 200);
+    assert.deepEqual(direct.json<Body>().results.map((r) => [r.id, r.variantId]), [['example-30', 'twin']]);
   });
 });
 
