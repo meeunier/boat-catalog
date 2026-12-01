@@ -80,6 +80,14 @@ describe('Inline variant search', () => {
     assert.equal(catalog.searchAll('Other 30 hp outboard', inline)[0]?.displayName, 'Other 30 30 hp outboard');
   });
 
+  test('keeps make-only searches and empty make listings focused on base models', () => {
+    for (const query of ['Example', 'Exam', 'Exampel']) {
+      assert.deepEqual(catalog.searchAll(query, inline), catalog.searchAll(query), query);
+    }
+    assert.deepEqual(catalog.searchAll('', { ...inline, makeId: 'example' }), catalog.searchAll('', { makeId: 'example' }));
+    assert.deepEqual(catalog.searchModels('example', '', inline), catalog.searchModels('example'));
+  });
+
   test('uses each row’s effective length and inherited make and vessel type', () => {
     const rows = catalog.searchAll('30', { ...inline, makeId: 'example', vesselType: 'sail', minLoaFt: 31 });
     assert.deepEqual(rows.map((row) => [row.id, row.variantId]), [['example-30', 'shoal']]);

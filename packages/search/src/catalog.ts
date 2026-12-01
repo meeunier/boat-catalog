@@ -61,6 +61,7 @@ export interface ModelSuggestion {
   beamFt: number | null;
   /** Maximum draft (or the only published draft), the conservative figure for slip fit. */
   draftFt: number | null;
+  /** Number of published configurations on the parent model. */
   variantCount: number;
   score: number;
   matchedLabel: string | null;
@@ -976,12 +977,13 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     query = '',
     options: SearchModelsOptions = {},
   ): ModelSuggestion[] {
+    const hasQuery = !!prepare(query ?? '').compact;
     const resolved = resolveId(makeId, 'make');
-    const makeEntry = resolved.id === null ? undefined : indexFor(options.variants).makes.get(resolved.id);
+    const makeEntry = resolved.id === null ? undefined : indexFor(hasQuery ? options.variants : undefined).makes.get(resolved.id);
     if (!makeEntry) return [];
     const familyKey = options.family ? slugify(options.family) : null;
     const pool = familyKey ? makeEntry.models.filter((entry) => entry.familyKey === familyKey) : makeEntry.models;
-    const ranked: RankedModel[] = prepare(query ?? '').compact
+    const ranked: RankedModel[] = hasQuery
       ? rankModels(query, pool, makeEntry.vocab, familyKey === null)
       : pool.map((entry) => ({ entry, score: 0, label: null }));
     return finishSearch(ranked, query ?? '', options);
@@ -1012,7 +1014,7 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     relaxed: boolean,
     pool: readonly ModelEntry[],
     makePool: readonly MakeEntry[],
-    offer: (entry: ModelEntry, score: number, label: string | null) => void,
+    offerMatch: (entry: ModelEntry, score: number, label: string | null) => void,
   ): void {
     const { tokens } = reading;
     if (tokens.length === 0) return;
@@ -1021,6 +1023,9 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     // scaled like the make listing so commonness, not label wording, orders the list.
     const wholeMake = makePool.some((makeEntry) => (matchMake(makeEntry, tokens, false)?.score ?? 0) >= MatchTier.EXACT);
     const scale = wholeMake ? 0.25 : 1;
+    const offer = (entry: ModelEntry, score: number, label: string | null): void => {
+      if (!wholeMake || !entry.variant) offerMatch(entry, score, label);
+    };
     for (const { entry, score, label } of scoreModels(queryOf(tokens, reading, relaxed), pool, true)) {
       offer(entry, adjusted(entry, score * scale, reading), label);
     }
@@ -1042,7 +1047,9 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
         }
         if (!modelQuery) {
           // Only a make: list its models below any direct model match, most common first.
-          for (const entry of makeEntry.models) offer(entry, adjusted(entry, makeMatch.score / 4, reading), makeMatch.label);
+          for (const entry of makeEntry.models) {
+            if (!entry.variant) offerMatch(entry, adjusted(entry, makeMatch.score / 4, reading), makeMatch.label);
+          }
           continue;
         }
         const makeBonus = makeMatch.score / 10 - (leading ? 0 : 2);
@@ -1069,7 +1076,7 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     makePool: readonly MakeEntry[],
     makeSplitCache: MakeSplitCache,
     vocabCache: VocabCache,
-    offer: (entry: ModelEntry, score: number, label: string | null) => void,
+    offerMatch: (entry: ModelEntry, score: number, label: string | null) => void,
   ): void {
     const { tokens } = reading;
     if (tokens.length === 0) return;
@@ -1097,10 +1104,15 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
       for (const makeMatch of matchingMakes(tokens, false, fullMakeAllowPrefix)) {
         if (makeMatch.whole) wholeMakeIds.add(makeMatch.makeEntry.make.id);
         const lineupScore = makeMatch.whole ? makeMatch.score : Math.max(50, makeMatch.score - 30);
-        for (const entry of makeMatch.makeEntry.models) offer(entry, adjusted(entry, lineupScore, reading), makeMatch.label);
+        for (const entry of makeMatch.makeEntry.models) {
+          if (!entry.variant) offerMatch(entry, adjusted(entry, lineupScore, reading), makeMatch.label);
+        }
       }
     }
     const scale = wholeMakeIds.size > 0 ? 0.25 : 1;
+    const offer = (entry: ModelEntry, score: number, label: string | null): void => {
+      if (!wholeMakeIds.size || !entry.variant) offerMatch(entry, score, label);
+    };
 
     if (isSpaceMerged) {
       for (const { entry, score, label } of scoreModels(queryOf(tokens, reading, relaxed), pool, true)) {
@@ -1154,7 +1166,7 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     const types = options.vesselType
       ? new Set<string>(typeof options.vesselType === 'string' ? [options.vesselType] : options.vesselType)
       : null;
-    const index = indexFor(options.variants);
+    const index = indexFor(prepared.compact ? options.variants : undefined);
     const makeId = options.makeId ? resolveId(options.makeId, 'make').id : null;
     const scopedMake = makeId === null ? undefined : index.makes.get(makeId);
     if (options.makeId && !scopedMake) return [];

@@ -40,9 +40,9 @@ const dimensionsFor = (row: (typeof rows)[number]) =>
   catalog.resolveDimensions({ modelId: row.id, variantId: row.variantId });
 ```
 
-Use `displayName` for the label and both IDs for row identity. Each variant row includes its published `variantName`, variant ID and measurements eligible for prefill. A base row has no variant ID. Two configurations with the same published name can have the same label.
+Use `displayName` for the label and both IDs for row identity. Each variant row includes its published `variantName`, variant ID and measurements eligible for prefill. A base row has no variant ID. `variantCount` counts the parent model’s configurations on either row. Two configurations with the same published name can have the same label.
 
-The result limit counts both types of row. With `simplify: true`, only base rows are grouped. Length bounds apply to the published base length or the effective length of each configuration independently. Omit `variants` for model-only results.
+Make-only global searches and empty make listings return base rows. The result limit counts both types of row. With `simplify: true`, only base rows are grouped. Length bounds apply to the published base length or the effective length of each configuration independently. Omit `variants` for model-only results.
 
 ### Prefill and variants
 
