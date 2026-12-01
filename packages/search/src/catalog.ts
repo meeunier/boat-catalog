@@ -2,7 +2,7 @@ import type {
   CatalogSnapshotV1, IdRedirect, RedirectEntity, SnapshotDimensions, SnapshotMake, SnapshotModel,
   SnapshotVariant, VesselType,
 } from '@boat-catalog/schema';
-import { DIMENSION_GROUPS, overlayDimensions, overridesMeasurement, resolveWithoutVariant, sameGroupMeasurement } from './dimensions.js';
+import { DIMENSION_GROUPS, overlayDimensions, overridesGroup, overridesMeasurement, resolveWithoutVariant, sameGroupMeasurement } from './dimensions.js';
 import {
   bestFuzzyLabel, buildVocab, charMask, isFuzzableToken, mergeSplitAlphaTokens, resolveVocabToken,
   type FuzzyCandidate, type FuzzyVocab,
@@ -37,15 +37,22 @@ export interface FamilySuggestion {
   score: number;
 }
 
+export type VariantSearchMode = 'none' | 'inline';
+
 export interface ModelSuggestion {
+  /** Parent model ID, including when this row describes a variant. */
   id: string;
+  /** The variant selection, present only on inline variant rows. */
+  variantId?: string;
+  /** The published configuration name, present only on inline variant rows. */
+  variantName?: string;
   makeId: string;
   makeName: string;
   family: string | null;
   /** The model designation as published, for example `Sundancer 320` or `R-31 CB`. */
   name: string;
   fullName: string | null;
-  /** `full_name`, or the make name followed by the model. */
+  /** Full label for display, including the configuration name on inline variant rows. */
   displayName: string;
   vesselType: VesselType;
   firstYear: number | null;
@@ -74,6 +81,8 @@ export interface SearchModelsOptions {
   limit?: number;
   /** Collapse matching models of one floorplan/series group into one suggestion (default false). */
   simplify?: boolean;
+  /** List configurations as separate results (default `'none'`). */
+  variants?: VariantSearchMode;
 }
 
 export interface VariantSummary {
@@ -100,7 +109,7 @@ export interface ResolvedId {
 export interface DimensionSelection {
   makeId?: string | null;
   modelId: string;
-  variantId?: string | null;
+  variantId?: string | null | undefined;
 }
 
 export interface ResolvedDimensions {
@@ -166,6 +175,8 @@ export interface SearchAllOptions {
    * after grouping. Default false: results are unchanged.
    */
   simplify?: boolean;
+  /** List configurations as separate results (default `'none'`). */
+  variants?: VariantSearchMode;
 }
 
 export interface VesselCatalog {
@@ -208,6 +219,7 @@ interface MakeEntry {
 
 interface ModelEntry {
   model: SnapshotModel;
+  variant?: SnapshotVariant;
   make: SnapshotMake;
   labels: PreparedText[];
   haystack: string;
@@ -219,6 +231,12 @@ interface ModelEntry {
   familyKey: string | null;
   displayName: string;
   loaValues: number[];
+}
+
+interface SearchIndex {
+  models: readonly ModelEntry[];
+  makes: ReadonlyMap<string, MakeEntry>;
+  vocab: FuzzyVocab;
 }
 
 function clampLimit(limit: number | undefined): number {
@@ -272,6 +290,40 @@ function modelLabels(model: SnapshotModel, make: SnapshotMake): { all: PreparedT
   return { all, global: global.length > 0 ? global : all };
 }
 
+const VARIANT_UNITS = new Set(['hp', 'kw', 'ft', 'in', 'm', 'cm', 'mm', 'lb', 'lbs', 'kg', 'gal', 'l']);
+
+function variantEntry(parent: ModelEntry, variant: SnapshotVariant): ModelEntry {
+  const { model, make } = parent;
+  const name = variant.name.trim();
+  const nameTokens = prepare(name).tokens;
+  const modelTokens = prepare(model.model).tokens;
+  const fullPrefix = [parent.displayName, ...[make.name, ...(make.aliases ?? [])].map((builder) => `${builder} ${model.model}`)]
+    .find((prefix) => startsWithWords(name, prefix));
+  // A configuration such as "30 hp" does not begin with the model designation "30".
+  const startsWithModel = !fullPrefix && startsWithWords(name, model.model)
+    && !(modelTokens.length === 1 && /^\d/.test(modelTokens[0]!) && VARIANT_UNITS.has(nameTokens[1] ?? ''));
+  const prefixLength = fullPrefix ? prepare(fullPrefix).tokens.length : startsWithModel ? modelTokens.length : 0;
+  const tail = prefixLength ? nameTokens.slice(prefixLength).join(' ') : name;
+  const displayName = fullPrefix ? name : startsWithModel ? `${make.name} ${name}` : `${parent.displayName} ${name}`.trimEnd();
+  const { all: labels, global: globalLabels } = modelLabels({
+    ...model,
+    model: startsWithModel ? name : `${model.model} ${tail}`.trimEnd(),
+    full_name: displayName,
+    aliases: (model.aliases ?? []).map((alias) => `${alias} ${tail}`.trimEnd()),
+  }, make);
+  const loa = overridesGroup(variant.dims, 'loa') ? variant.dims.loa_ft : model.dims.loa_ft;
+  return {
+    ...parent,
+    variant,
+    displayName,
+    labels,
+    haystack: haystackOf(labels),
+    globalLabels,
+    globalHaystack: globalLabels === labels ? '' : haystackOf(globalLabels),
+    loaValues: typeof loa === 'number' ? [loa] : [],
+  };
+}
+
 function makeLabelsOf(make: SnapshotMake): { labels: PreparedText[]; contextLabels: PreparedText[] } {
   const nicknames = MAKE_NICKNAMES[compactKey(make.name)];
   const labels = uniqueLabels([make.name, ...(make.aliases ?? []), ...(nicknames?.aliases ?? [])]);
@@ -280,10 +332,10 @@ function makeLabelsOf(make: SnapshotMake): { labels: PreparedText[]; contextLabe
 }
 
 /** Year fit for a query that names a model year: covered ranges rise, excluded ones sink. */
-function yearFit(model: SnapshotModel, year: number | null): number {
+function yearFit({ model, variant }: ModelEntry, year: number | null): number {
   if (year === null) return 0;
-  const first = model.first_year;
-  const last = model.last_year;
+  const first = variant?.first_year ?? model.first_year;
+  const last = variant?.last_year ?? model.last_year;
   if (typeof first !== 'number') return 0;
   if (year < first - 1) return -8;
   if (typeof last === 'number') return year <= last + 1 ? 12 : -8;
@@ -336,7 +388,14 @@ function compareModels(a: { entry: ModelEntry; score: number }, b: { entry: Mode
   const yearA = a.entry.model.first_year ?? Number.MAX_SAFE_INTEGER;
   const yearB = b.entry.model.first_year ?? Number.MAX_SAFE_INTEGER;
   if (yearA !== yearB) return yearA - yearB;
-  return a.entry.model.id < b.entry.model.id ? -1 : a.entry.model.id > b.entry.model.id ? 1 : 0;
+  const modelA = a.entry.model.id;
+  const modelB = b.entry.model.id;
+  if (modelA !== modelB) return modelA < modelB ? -1 : 1;
+  if (!a.entry.variant) return b.entry.variant ? -1 : 0;
+  if (!b.entry.variant) return 1;
+  const variantA = a.entry.variant.id;
+  const variantB = b.entry.variant.id;
+  return variantA < variantB ? -1 : variantA > variantB ? 1 : 0;
 }
 
 function isHeld(holds: readonly string[] | undefined, group: string): boolean {
@@ -404,8 +463,8 @@ function toSuggestion(entry: ModelEntry, score: number, matchedLabel: string | n
 
 type RankedModel = { entry: ModelEntry; score: number; label: string | null };
 
-function groupKeyOf(model: SnapshotModel): string | null {
-  return model.group_id ? `${model.make_id}\u0000${model.vessel_type}\u0000${model.group_id}` : null;
+function groupKeyOf({ model, variant }: ModelEntry): string | null {
+  return !variant && model.group_id ? `${model.make_id}\u0000${model.vessel_type}\u0000${model.group_id}` : null;
 }
 
 /**
@@ -413,10 +472,15 @@ function groupKeyOf(model: SnapshotModel): string | null {
  * Where a group first appears, the members the query names exactly (`exactTrimFlags`) come
  * first on their own, then the best-ranked remaining member stands for the rest.
  */
-function simplifyRanked(ranked: readonly RankedModel[], query: string, limit: number): ModelSuggestion[] {
+function simplifyRanked(
+  ranked: readonly RankedModel[],
+  query: string,
+  limit: number,
+  describe: (entry: ModelEntry, score: number, label: string | null) => ModelSuggestion,
+): ModelSuggestion[] {
   const members = new Map<string, RankedModel[]>();
   for (const item of ranked) {
-    const key = groupKeyOf(item.entry.model);
+    const key = groupKeyOf(item.entry);
     if (!key) continue;
     const list = members.get(key);
     if (list) list.push(item);
@@ -427,11 +491,11 @@ function simplifyRanked(ranked: readonly RankedModel[], query: string, limit: nu
   for (const item of ranked) {
     if (out.length >= limit) break;
     if (done.has(item)) continue;
-    const key = groupKeyOf(item.entry.model);
+    const key = groupKeyOf(item.entry);
     const group = key ? (members.get(key) ?? []).filter((member) => !done.has(member)) : [];
     if (group.length <= 1) {
       done.add(item);
-      out.push(toSuggestion(item.entry, item.score, item.label));
+      out.push(describe(item.entry, item.score, item.label));
       continue;
     }
     for (const member of group) done.add(member);
@@ -549,7 +613,39 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     }
     makeEntry.vocab = buildVocab(makeWords);
   }
-  const catalogVocab = buildVocab(catalogWords);
+  const standardIndex: SearchIndex = { models: allModels, makes, vocab: buildVocab(catalogWords) };
+  let inlineIndex: SearchIndex | undefined;
+
+  function indexFor(mode: VariantSearchMode | undefined): SearchIndex {
+    if (mode !== 'inline') return standardIndex;
+    if (inlineIndex) return inlineIndex;
+    const inlineMakes = new Map<string, MakeEntry>();
+    const inlineModels: ModelEntry[] = [];
+    const inlineWords = new Set(catalogWords);
+    for (const [id, makeEntry] of makes) {
+      const variants = makeEntry.models.flatMap((entry) =>
+        (entry.model.variants ?? []).map((variant) => variantEntry(entry, variant)));
+      if (!variants.length) {
+        inlineMakes.set(id, makeEntry);
+        for (const entry of makeEntry.models) inlineModels.push(entry);
+        continue;
+      }
+      const words = new Set(makeEntry.vocab.exact);
+      for (const variant of variants) {
+        for (const label of variant.labels) {
+          for (const token of label.tokens) {
+            words.add(token);
+            inlineWords.add(token);
+          }
+        }
+      }
+      const entries = [...makeEntry.models, ...variants];
+      inlineMakes.set(id, { ...makeEntry, models: entries, vocab: buildVocab(words) });
+      for (const entry of entries) inlineModels.push(entry);
+    }
+    inlineIndex = { models: inlineModels, makes: inlineMakes, vocab: buildVocab(inlineWords) };
+    return inlineIndex;
+  }
 
   const redirects: Record<RedirectEntity, Map<string, IdRedirect>> = { make: new Map(), model: new Map() };
   for (const redirect of snapshot.redirects ?? []) {
@@ -599,7 +695,31 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     return resolved.id === null ? null : models.get(resolved.id) ?? null;
   }
 
-  type Scored = { entry: ModelEntry; score: number; label: string | null };
+  function toSearchSuggestion(entry: ModelEntry, score: number, label: string | null): ModelSuggestion {
+    const base = toSuggestion(entry, score, label);
+    const { variant } = entry;
+    if (!variant) return base;
+    const dimensions = resolveDimensions({ modelId: base.id, variantId: variant.id });
+    return {
+      ...base,
+      variantId: variant.id,
+      variantName: variant.name,
+      firstYear: variant.first_year ?? base.firstYear,
+      lastYear: variant.last_year ?? base.lastYear,
+      loaFt: dimensions?.loaFt ?? null,
+      beamFt: dimensions?.beamFt ?? null,
+      draftFt: dimensions?.draftFt ?? null,
+    };
+  }
+
+  function finishSearch(
+    ranked: RankedModel[], query: string, options: Pick<SearchModelsOptions, 'limit' | 'simplify'>,
+  ): ModelSuggestion[] {
+    ranked.sort(compareModels);
+    const limit = clampLimit(options.limit);
+    if (options.simplify) return simplifyRanked(ranked, query, limit, toSearchSuggestion);
+    return ranked.slice(0, limit).map(({ entry, score, label }) => toSearchSuggestion(entry, score, label));
+  }
 
   function queryOf(tokens: string[], reading: QueryReading, relaxed: boolean): PreparedQuery {
     return { ...prepareTokens(tokens), groups: queryGroups(tokens, reading.lengths), relaxed };
@@ -673,8 +793,8 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
   }
 
   /** Score a query against model labels; `global` uses labels without make-prefixed full names. */
-  function scoreModels(query: PreparedQuery, candidates: Iterable<ModelEntry>, global = false): Scored[] {
-    const results: Scored[] = [];
+  function scoreModels(query: PreparedQuery, candidates: Iterable<ModelEntry>, global = false): RankedModel[] {
+    const results: RankedModel[] = [];
     if (!query.compact) return results;
     for (const entry of candidates) {
       const haystack = global && entry.globalHaystack ? entry.globalHaystack : entry.haystack;
@@ -695,7 +815,9 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
 
   /** Ranking adjustments shared by every match: prominence, model year and length fit. */
   function adjusted(entry: ModelEntry, score: number, reading: QueryReading, prominence = true): number {
-    return score + (prominence ? entry.bonus : 0) + yearFit(entry.model, reading.year) + lengthFit(entry, reading.lengths);
+    // On an equal match, prefer the base row over its configuration.
+    return score + (prominence ? entry.bonus : 0) + yearFit(entry, reading.year) + lengthFit(entry, reading.lengths)
+      - (entry.variant ? 0.01 : 0);
   }
 
   /** Make labels matching a run of query tokens, or null. */
@@ -726,15 +848,15 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
    * Models of a make scored against a query, listing readings, relaxed and fuzzy fallbacks included.
    * `prominence: false` keeps a browse list (a family drill-down) in match-then-natural order.
    */
-  function rankModels(query: string, pool: readonly ModelEntry[], vocab: FuzzyVocab, prominence = true): Scored[] {
+  function rankModels(query: string, pool: readonly ModelEntry[], vocab: FuzzyVocab, prominence = true): RankedModel[] {
     const readings = readQuery(query);
-    const run = (relaxed: boolean): Map<string, Scored> => {
-      const best = new Map<string, Scored>();
+    const run = (relaxed: boolean): Map<ModelEntry, RankedModel> => {
+      const best = new Map<ModelEntry, RankedModel>();
       for (const reading of readings) {
         for (const { entry, score, label } of scoreModels(queryOf(reading.tokens, reading, relaxed), pool)) {
           const total = adjusted(entry, score, reading, prominence);
-          const current = best.get(entry.model.id);
-          if (!current || total > current.score) best.set(entry.model.id, { entry, score: total, label });
+          const current = best.get(entry);
+          if (!current || total > current.score) best.set(entry, { entry, score: total, label });
         }
       }
       return best;
@@ -744,12 +866,12 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     if (best.size === 0) {
       const fuzzyReadings = expandSpaceMergedReadings(readings, vocab);
       const vocabCache: VocabCache = new Map();
-      const runFuzzy = (relaxed: boolean): Map<string, Scored> => {
-        const hits = new Map<string, Scored>();
+      const runFuzzy = (relaxed: boolean): Map<ModelEntry, RankedModel> => {
+        const hits = new Map<ModelEntry, RankedModel>();
         const record = (entry: ModelEntry, score: number, reading: QueryReading, label: string | null): void => {
           const total = adjusted(entry, score, reading, prominence);
-          const current = hits.get(entry.model.id);
-          if (!current || total > current.score) hits.set(entry.model.id, { entry, score: total, label });
+          const current = hits.get(entry);
+          if (!current || total > current.score) hits.set(entry, { entry, score: total, label });
         };
         for (let idx = 0; idx < fuzzyReadings.length; idx++) {
           const reading = fuzzyReadings[idx]!;
@@ -854,18 +976,15 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     query = '',
     options: SearchModelsOptions = {},
   ): ModelSuggestion[] {
-    const makeEntry = makeEntryFor(makeId);
+    const resolved = resolveId(makeId, 'make');
+    const makeEntry = resolved.id === null ? undefined : indexFor(options.variants).makes.get(resolved.id);
     if (!makeEntry) return [];
     const familyKey = options.family ? slugify(options.family) : null;
     const pool = familyKey ? makeEntry.models.filter((entry) => entry.familyKey === familyKey) : makeEntry.models;
-    const ranked: Scored[] = prepare(query ?? '').compact
+    const ranked: RankedModel[] = prepare(query ?? '').compact
       ? rankModels(query, pool, makeEntry.vocab, familyKey === null)
       : pool.map((entry) => ({ entry, score: 0, label: null }));
-    ranked.sort(compareModels);
-    if (options.simplify) return simplifyRanked(ranked, query ?? '', clampLimit(options.limit));
-    return ranked
-      .slice(0, clampLimit(options.limit))
-      .map(({ entry, score, label }) => toSuggestion(entry, score, label));
+    return finishSearch(ranked, query ?? '', options);
   }
 
   function passesFilters(entry: ModelEntry, options: SearchAllOptions, types: Set<string> | null): boolean {
@@ -873,7 +992,12 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     const min = options.minLoaFt ?? null;
     const max = options.maxLoaFt ?? null;
     if (min !== null || max !== null) {
-      if (!entry.loaValues.some((loa) => (min === null || loa >= min) && (max === null || loa <= max))) return false;
+      const fits = (loa: number): boolean => (min === null || loa >= min) && (max === null || loa <= max);
+      if (options.variants === 'inline' && !entry.variant) {
+        const modelLoa = entry.model.dims.loa_ft;
+        return typeof modelLoa === 'number' && fits(modelLoa);
+      }
+      return entry.loaValues.some(fits);
     }
     return true;
   }
@@ -886,13 +1010,12 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
   function searchReading(
     reading: QueryReading,
     relaxed: boolean,
-    scopedMake: MakeEntry | null,
+    pool: readonly ModelEntry[],
+    makePool: readonly MakeEntry[],
     offer: (entry: ModelEntry, score: number, label: string | null) => void,
   ): void {
     const { tokens } = reading;
     if (tokens.length === 0) return;
-    const pool = scopedMake ? scopedMake.models : allModels;
-    const makePool = scopedMake ? [scopedMake] : [...makes.values()];
     // A query that is exactly a builder name (`Beneteau`, `Sea Ray`) asks for that builder's
     // line-up: model labels that merely repeat the name (`Sea Ray 310`, `Figaro Beneteau`) are
     // scaled like the make listing so commonness, not label wording, orders the list.
@@ -940,7 +1063,8 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
   function searchFuzzyReading(
     reading: QueryReading,
     relaxed: boolean,
-    scopedMake: MakeEntry | null,
+    pool: readonly ModelEntry[],
+    vocab: FuzzyVocab,
     isSpaceMerged: boolean,
     makePool: readonly MakeEntry[],
     makeSplitCache: MakeSplitCache,
@@ -949,8 +1073,6 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
   ): void {
     const { tokens } = reading;
     if (tokens.length === 0) return;
-    const pool = scopedMake ? scopedMake.models : allModels;
-    const vocab = scopedMake ? scopedMake.vocab : catalogVocab;
     const maxSplitLen = maxMakeTokens + 1;
 
     const matchingMakes = (makeTokens: string[], withModel: boolean, allowPrefix: boolean): FuzzyMakeHit[] => {
@@ -1028,18 +1150,21 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
   }
 
   function searchAll(query: string, options: SearchAllOptions = {}): ModelSuggestion[] {
-    const limit = clampLimit(options.limit);
     const prepared = prepare(query ?? '');
     const types = options.vesselType
       ? new Set<string>(typeof options.vesselType === 'string' ? [options.vesselType] : options.vesselType)
       : null;
-    const scopedMake = options.makeId ? makeEntryFor(options.makeId) : null;
+    const index = indexFor(options.variants);
+    const makeId = options.makeId ? resolveId(options.makeId, 'make').id : null;
+    const scopedMake = makeId === null ? undefined : index.makes.get(makeId);
     if (options.makeId && !scopedMake) return [];
-    const best = new Map<string, { entry: ModelEntry; score: number; label: string | null }>();
+    const pool = scopedMake?.models ?? index.models;
+    const makePool = scopedMake ? [scopedMake] : [...index.makes.values()];
+    const best = new Map<ModelEntry, RankedModel>();
     const offer = (entry: ModelEntry, score: number, label: string | null): void => {
       if (!passesFilters(entry, options, types)) return;
-      const current = best.get(entry.model.id);
-      if (!current || score > current.score) best.set(entry.model.id, { entry, score, label });
+      const current = best.get(entry);
+      if (!current || score > current.score) best.set(entry, { entry, score, label });
     };
     if (!prepared.compact) {
       if (!scopedMake) return [];
@@ -1049,14 +1174,13 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
       const run = (relaxed: boolean): void => {
         for (const reading of readings) {
           if (relaxed && !needsRelaxed(reading)) continue;
-          searchReading(reading, relaxed, scopedMake, offer);
+          searchReading(reading, relaxed, pool, makePool, offer);
         }
       };
       run(false);
       if (best.size === 0 && readings.some(needsRelaxed)) run(true);
       if (best.size === 0) {
-        const vocab = scopedMake ? scopedMake.vocab : catalogVocab;
-        const makePool = scopedMake ? [scopedMake] : [...makes.values()];
+        const vocab = scopedMake?.vocab ?? index.vocab;
         const fuzzyReadings = expandSpaceMergedReadings(readings, vocab);
         const makeSplitCache: MakeSplitCache = new Map();
         const vocabCache: VocabCache = new Map();
@@ -1064,18 +1188,14 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
           for (let idx = 0; idx < fuzzyReadings.length; idx++) {
             const reading = fuzzyReadings[idx]!;
             if (relaxed && !needsRelaxed(reading)) continue;
-            searchFuzzyReading(reading, relaxed, scopedMake, idx >= readings.length, makePool, makeSplitCache, vocabCache, offer);
+            searchFuzzyReading(reading, relaxed, pool, vocab, idx >= readings.length, makePool, makeSplitCache, vocabCache, offer);
           }
         };
         runFuzzy(false);
         if (best.size === 0 && fuzzyReadings.some(needsRelaxed)) runFuzzy(true);
       }
     }
-    const ranked = [...best.values()].sort(compareModels);
-    if (options.simplify) return simplifyRanked(ranked, query ?? '', limit);
-    return ranked
-      .slice(0, limit)
-      .map(({ entry, score, label }) => toSuggestion(entry, score, label));
+    return finishSearch([...best.values()], query ?? '', options);
   }
 
   function listVariants(modelId: string): VariantSummary[] {

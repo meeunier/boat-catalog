@@ -2,7 +2,7 @@ export {
   createVesselCatalog, DEFAULT_LIMIT, MAX_LIMIT,
   type DimensionSelection, type FamilySuggestion, type MakeSuggestion, type ModelSuggestion,
   type ResolvedDimensions, type ResolvedId, type ResolveStatus, type SearchAllOptions, type SearchModelsOptions,
-  type VariantSummary, type VesselCatalog,
+  type VariantSearchMode, type VariantSummary, type VesselCatalog,
 } from './catalog.js';
 export {
   applyCatalogDimensions, DEFAULT_PREFILL_FIELDS, DIMENSION_GROUPS, overlayDimensions, overridesGroup, overridesMeasurement, resolveWithoutVariant, sameGroupMeasurement,
