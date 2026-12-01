@@ -11,9 +11,9 @@ primary_region = 'sea'
   PORT = '8787'
   CORS_ORIGIN = '*'
   VESSEL_CATALOG_LOG = '1'
-  # Point at your Cloudflare R2 custom domain (for example https://data.boatcatalog.com/v1).
+  # Point at your Cloudflare R2 custom domain (for example https://data.catalog.boats/v1).
   # Override via `fly secrets set` or deploy-time env when deploying.
-  # VESSEL_CATALOG_ORIGIN_URL = 'https://data.boatcatalog.com/v1'
+  # VESSEL_CATALOG_ORIGIN_URL = 'https://data.catalog.boats/v1'
 
 [http_service]
   internal_port = 8787

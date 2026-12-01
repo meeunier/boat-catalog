@@ -3,7 +3,7 @@ import { buildLoadedReleaseFromBuffers, ReleaseIntegrityError, type LoadedReleas
 import { ARTIFACTS } from './sqlite.js';
 
 export interface LoadRemoteReleaseOptions {
-  /** Base URL serving `manifest.v1.json` and release artifacts (for example `https://data.boatcatalog.com/v1`). */
+  /** Base URL serving `manifest.v1.json` and release artifacts (for example `https://data.catalog.boats/v1`). */
   originUrl: string;
   /** Download `vessel-catalog.sqlite` when declared in the manifest to enable `engine=fts`. Default `true`. */
   includeSqlite?: boolean;

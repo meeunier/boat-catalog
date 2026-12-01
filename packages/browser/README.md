@@ -12,7 +12,7 @@ Both work in plain HTML pages with a bundler that understands `new Worker(new UR
 ```ts
 import { createCatalogClient } from '@boat-catalog/browser';
 
-const catalog = await createCatalogClient('https://boat-catalog-cdn.underway-infrastructure.workers.dev/v1');
+const catalog = await createCatalogClient('https://data.catalog.boats/v1');
 const [model] = await catalog.searchAll('oceanis 40', { limit: 7 });
 const dimensions = model && await catalog.resolveDimensions({ makeId: model.makeId, modelId: model.id });
 ```
