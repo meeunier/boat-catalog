@@ -1,5 +1,50 @@
 # Boat Catalog Data Changelog
 
+## 2026.12.01-1a6c1beeab07 (2026-12-01)
+
+Previous release: `2026.12.01-5a53fa5cc283`.
+
+| Records | Previous | This release | Change |
+| --- | ---: | ---: | ---: |
+| Makes | 2,063 | 2,063 | 0 |
+| Models | 17,608 | 17,608 | 0 |
+| Variants | 5,882 | 5,882 | 0 |
+| Redirects | 4,270 | 4,270 | 0 |
+
+### Renamed makes (14)
+
+- `balance-catmarans` “Balance Catmarans” → “Balance”
+- `bayfield-boat-yard` “Bayfield Boat Yard” → “Bayfield”
+- `flaar-performance-sailing` “Flaar Performance Sailing” → “Flaar”
+- `ice-yachts` “Ice Yachts” → “ICE”
+- `najad-yachts` “Najad Yachts” → “Najad”
+- `neel-trimarans` “Neel Trimarans” → “NEEL”
+- `neptun-yachten` “Neptun Yachten” → “Neptun”
+- `nordborg-baadebyggeri` “Nordborg Baadebyggeri” → “Nordborg”
+- `ostia-canados-shipyards` “Ostia Canados Shipyards” → “Canados”
+- `outremer-yachting` “Outremer Yachting” → “Outremer”
+- `pogo-structures` “Pogo Structures” → “Pogo”
+- `rapido-trimarans` “Rapido Trimarans” → “Rapido”
+- `sarch-composites-sl` “SARCH COMPOSITES SL” → “Sarch”
+- `waarschip-werft` “Waarschip Werft” → “Waarschip”
+
+### Updated models (14)
+
+- `ice-yachts-ice-33` name “Ice Yachts Ice 33” → “Ice 33”
+- `neel-trimarans-neel-47` name “Neel Trimarans Neel 47” → “Neel 47”
+- `neel-trimarans-neel-51` name “Neel Trimarans Neel 51” → “Neel 51”
+- `outremer-yachting-outremer-45-2` name “Outremer Yachting Outremer 45” → “Outremer 45”
+- `outremer-yachting-outremer-49` name “Outremer Yachting Outremer 49” → “Outremer 49”
+- `outremer-yachting-outremer-4x` name “Outremer Yachting Outremer 4X” → “Outremer 4X”
+- `outremer-yachting-outremer-51` name “Outremer Yachting Outremer 51” → “Outremer 51”
+- `outremer-yachting-outremer-5x` name “Outremer Yachting Outremer 5X” → “Outremer 5X”
+- `pogo-structures-pogo-3` name “Pogo Structures Pogo 3” → “Pogo 3”
+- `pogo-structures-pogo-40s2` name “Pogo Structures Pogo 40S2” → “Pogo 40S2”
+- `pogo-structures-pogo-40s3` name “Pogo Structures Pogo 40S3” → “Pogo 40S3”
+- `pogo-structures-pogo-6-50` name “Pogo Structures Pogo 6.50” → “Pogo 6.50”
+- `pogo-structures-pogo-8-50` name “Pogo Structures Pogo 8.50” → “Pogo 8.50”
+- `pogo-structures-pogo-foiler` name “Pogo Structures Pogo Foiler” → “Pogo Foiler”
+
 ## 2026.12.01-5a53fa5cc283 (2026-12-01)
 
 Previous release: `2026.12.01-9d3858d4e360`.
