@@ -2,7 +2,7 @@
 
 Open boat make and model dataset with a zero-dependency TypeScript search SDK and editable dimension prefill for marina bookings, boat profiles and other boating software.
 
-Boaters shouldn’t have to look up exact measurements to fill out a form. Let them type “Ranger Tugs R31CB,” pick their model and review the suggested length, beam and draft.
+Boaters shouldn’t have to look up exact measurements to fill out a form. Let them type “Catalina 36” pick their model and review the suggested length, beam and draft.
 
 ## How it is served
 
