@@ -31,6 +31,19 @@ The SDK runs in browsers, Node and React Native (Hermes). The ranking is determi
 
 **Simplify.** `searchAll` and `searchModels` accept `simplify: true` (default false, so results and golden orderings are unchanged without it). Matching models that share a make, vessel type and `group_id` collapse into their top-ranked member, which carries `groupedCount`, `groupLabel` and `groupMembers` (rank order, itself first) when it stands for more than one model. A member stays on its own ahead of the collapsed remainder when its canonical designation (never an alias) has at least one distinguishing token (absent from `groupLabel` or from a matched sibling) and either (a) the query matches its designation, full name, or `<make or alias> <designation>` exactly (`Bennington 22 LFB`, `Bennington Marine 22 LFB`), or (b) the query contains every token of its designation and one of those tokens is absent from both `groupLabel` and every matched sibling (`Bennington 22 LFB Limited`). Base queries whose tokens all appear in `groupLabel` and every sibling (`Lagoon 380`, `Catalina 30`) still collapse. Both the in-memory and SQLite FTS engines share this rule (`exactTrimFlags`). `limit` counts results after grouping.
 
+**Inline variants.** Pass `variants: 'inline'` to SDK calls to `searchAll` or `searchModels` to list published configurations alongside base models. The option also works with the worker-backed browser client.
+
+```ts
+const rows = catalog.searchAll('Catalina 30', { variants: 'inline' });
+const keyFor = (row: (typeof rows)[number]) => JSON.stringify([row.id, row.variantId]);
+const dimensionsFor = (row: (typeof rows)[number]) =>
+  catalog.resolveDimensions({ modelId: row.id, variantId: row.variantId });
+```
+
+Use `displayName` for the label and both IDs for row identity. Each variant row includes its published `variantName`, variant ID and measurements eligible for prefill. A base row has no variant ID. `variantCount` counts the parent model’s configurations on either row. Two configurations with the same published name can have the same label.
+
+Global queries that exactly match a make name and empty make listings return base rows. The result limit counts both types of row. With `simplify: true`, only base rows are grouped. Length bounds apply to the published base length or the effective length of each configuration independently. Omit `variants` for model-only results.
+
 ### Prefill and variants
 
 An unknown make returns an empty list from `searchModels`. `resolveDimensions` returns `null` for an unknown or incompatible make, model or variant. It follows make and model redirects and reports a replaced model ID in `redirectedFrom`.
