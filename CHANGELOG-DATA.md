@@ -1,5 +1,20 @@
 # Boat Catalog Data Changelog
 
+## 2026.12.01-5a53fa5cc283 (2026-12-01)
+
+Previous release: `2026.12.01-9d3858d4e360`.
+
+| Records | Previous | This release | Change |
+| --- | ---: | ---: | ---: |
+| Makes | 2,063 | 2,063 | 0 |
+| Models | 17,608 | 17,608 | 0 |
+| Variants | 5,882 | 5,882 | 0 |
+| Redirects | 4,270 | 4,270 | 0 |
+
+### Renamed makes (1)
+
+- `sirius-werft` “Sirius -Werft” → “Sirius”
+
 ## 2026.12.01-9d3858d4e360 (2026-12-01)
 
 Previous release: `2026.12.01-48dcd6616703`.
