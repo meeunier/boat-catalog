@@ -1,5 +1,32 @@
 # Boat Catalog Data Changelog
 
+## 2026.12.02-0063d5de5d49 (2026-12-02)
+
+Previous release: `2026.12.01-f39c3d8198ce`.
+
+| Records | Previous | This release | Change |
+| --- | ---: | ---: | ---: |
+| Makes | 2,064 | 2,065 | +1 |
+| Models | 17,615 | 17,624 | +9 |
+| Variants | 5,884 | 5,884 | 0 |
+| Redirects | 4,270 | 4,270 | 0 |
+
+### Added makes (1)
+
+- `bluegame` Bluegame
+
+### Added models (9)
+
+- `bluegame-bg42` Bluegame BG42 (LOA 43.14 ft, —)
+- `bluegame-bg54` Bluegame BG54 (LOA 54.36 ft, —)
+- `bluegame-bg64` Bluegame BG64 (LOA 65.62 ft, —)
+- `bluegame-bg74` Bluegame BG74 (LOA 74.87 ft, —)
+- `bluegame-bgf45` Bluegame BGF45 (LOA 46.42 ft, —)
+- `bluegame-bgm75` Bluegame BGM75 (LOA 74.64 ft, —)
+- `bluegame-bgx63` Bluegame BGX63 (LOA 65.62 ft, —)
+- `bluegame-bgx73` Bluegame BGX73 (LOA 74.38 ft, —)
+- `bluegame-bgx83` Bluegame BGX83 (LOA 83.99 ft, —)
+
 ## 2026.12.01-f39c3d8198ce (2026-12-01)
 
 Previous release: `2026.12.01-1a6c1beeab07`.
