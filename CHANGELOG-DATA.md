@@ -1,5 +1,30 @@
 # Boat Catalog Data Changelog
 
+## 2026.12.01-f39c3d8198ce (2026-12-01)
+
+Previous release: `2026.12.01-1a6c1beeab07`.
+
+| Records | Previous | This release | Change |
+| --- | ---: | ---: | ---: |
+| Makes | 2,063 | 2,064 | +1 |
+| Models | 17,608 | 17,615 | +7 |
+| Variants | 5,882 | 5,884 | +2 |
+| Redirects | 4,270 | 4,270 | 0 |
+
+### Added makes (1)
+
+- `jasper-marine` Jasper Marine
+
+### Added models (7)
+
+- `jasper-marine-defender-22` Jasper Marine Defender 22 (LOA 27 ft, —)
+- `jasper-marine-discovery-18` Jasper Marine Discovery 18 (LOA —, —)
+- `jasper-marine-freedom-28` Jasper Marine Freedom 28 (LOA 29.42 ft, 2019)
+- `jasper-marine-lc21` Jasper Marine LC21 (LOA —, —)
+- `jasper-marine-lc23` Jasper Marine LC23 (LOA 25 ft, —)
+- `jasper-marine-orca-18` Jasper Marine Orca 18 (LOA 18 ft, —)
+- `jasper-marine-renegade-21` Jasper Marine Renegade 21 (LOA 21 ft, 2018)
+
 ## 2026.12.01-1a6c1beeab07 (2026-12-01)
 
 Previous release: `2026.12.01-5a53fa5cc283`.
