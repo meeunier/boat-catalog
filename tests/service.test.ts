@@ -3,7 +3,7 @@ import {
   type CatalogDetailsV1, type CatalogSnapshotV1, type DetailMake, type DetailModel,
 } from '@boat-catalog/schema';
 import { compactKey, normalizeText } from '@boat-catalog/search';
-import { ARTIFACTS, createServer, loadRelease, openDatabase, ReleaseIntegrityError, sha256 } from '@boat-catalog/service';
+import { ARTIFACTS, createServer, loadRelease, openDatabase, ReleaseIntegrityError, sanitizeSnapshot, sha256 } from '@boat-catalog/service';
 import assert from 'node:assert/strict';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingHttpHeaders, type Server } from 'node:http';
@@ -508,7 +508,17 @@ describe('service: search modes', () => {
   after(() => close(server));
 
   test('GET /v1/search supports models, grouped and variants modes and distinct ETags', async () => {
-    type Row = { id: string; variantId?: string; variantName?: string; displayName: string; draftFt: number | null; beamFt: number | null; groupedCount?: number };
+    type Row = {
+      id: string;
+      variantId?: string;
+      variantName?: string;
+      displayName: string;
+      primaryLabel: string;
+      secondaryLabel: string | null;
+      draftFt: number | null;
+      beamFt: number | null;
+      groupedCount?: number;
+    };
     type Body = { mode?: string; simplify?: boolean; variants?: string; results: Row[] };
 
     const omitted = await request(server, '/v1/search?q=Example%2030&make=example');
@@ -552,6 +562,11 @@ describe('service: search modes', () => {
       ['example-30', 'twin'],
       ['rival-example-30', undefined],
     ]);
+    assert.deepEqual(expandedBody.results.slice(0, 3).map((r) => [r.primaryLabel, r.secondaryLabel, r.displayName]), [
+      ['Example 30', null, 'Example 30'],
+      ['Example 30', 'Shoal draft', 'Example 30 Shoal draft'],
+      ['Example 30', 'Twin keel', 'Example 30 Twin keel'],
+    ]);
     // Composite (id, variantId) keys are unique across the whole response.
     const keys = expandedBody.results.map((r) => JSON.stringify([r.id, r.variantId ?? null]));
     assert.equal(new Set(keys).size, keys.length);
@@ -573,6 +588,38 @@ describe('service: search modes', () => {
     assert.notEqual(omitted.headers.etag, models.headers.etag);
     assert.notEqual(models.headers.etag, grouped.headers.etag);
     assert.notEqual(grouped.headers.etag, inlineParam.headers.etag);
+
+    // `sanitizeSnapshot` preserves optional variant display overrides while stripping unknown fields.
+    const sanitized = sanitizeSnapshot({
+      format: 'vessel-catalog.snapshot',
+      version: 1,
+      catalog_version: 'override-test',
+      generated_at: '2026-12-05T00:00:00Z',
+      redirects: [],
+      makes: [{ id: 'albemarle', name: 'Albemarle' }],
+      models: [{
+        id: 'albemarle-280',
+        make_id: 'albemarle',
+        model: '280 Express Fisherman',
+        vessel_type: 'power',
+        dims: { loa_ft: 28 },
+        variants: [{
+          id: '282-single',
+          name: '282 Express Fisherman - single Jackshaft',
+          display_primary: 'Albemarle 282 Express Fisherman',
+          display_secondary: 'Single Jackshaft',
+          dims: {},
+          ...({ secret_field: 'drop-me' } as object),
+        }],
+      }],
+    });
+    assert.deepEqual(sanitized.models[0]?.variants?.[0], {
+      id: '282-single',
+      name: '282 Express Fisherman - single Jackshaft',
+      display_primary: 'Albemarle 282 Express Fisherman',
+      display_secondary: 'Single Jackshaft',
+      dims: {},
+    });
   });
 
   test('GET /v1/makes/:makeId/models supports mode and variants parameters', async () => {

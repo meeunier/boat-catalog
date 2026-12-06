@@ -98,6 +98,17 @@ export interface SnapshotVariant {
   variant_type?: string;
   first_year?: number;
   last_year?: number;
+  /**
+   * Optional pre-resolved primary (bold) label when this variant rewrites or replaces
+   * the parent model designation (for example `"Albemarle 282 Express Fisherman"` or
+   * `"Targa 35+"`). When set without `display_secondary`, the row is non-splittable.
+   */
+  display_primary?: string;
+  /**
+   * Optional pre-resolved secondary (regular) qualifier (for example `"Single Jackshaft"`
+   * or `"Deep Draft"`).
+   */
+  display_secondary?: string;
   /** Only the measurements this variant overrides. */
   dims: SnapshotDimensions;
   /** Measurement groups of `dims` that must not prefill (reference only). */

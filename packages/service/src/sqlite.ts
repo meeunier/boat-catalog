@@ -71,7 +71,9 @@ const PUBLIC_BUILDER_KEYS = new Set(Object.keys(BUILDER_FIELDS));
 const PUBLIC_MODEL_KEYS = new Set(Object.keys(MODEL_FIELDS));
 const PUBLIC_VARIANT_KEYS = new Set(Object.keys(VARIANT_FIELDS));
 const PUBLIC_SNAPSHOT_MAKE_KEYS = ['id', 'name', 'aliases', 'mic_codes', 'country', 'status'] as const;
-const PUBLIC_SNAPSHOT_VARIANT_KEYS = ['id', 'name', 'variant_type', 'first_year', 'last_year', 'prefill_holds'] as const;
+const PUBLIC_SNAPSHOT_VARIANT_KEYS = [
+  'id', 'name', 'variant_type', 'first_year', 'last_year', 'display_primary', 'display_secondary', 'prefill_holds',
+] as const;
 const PUBLIC_SNAPSHOT_MODEL_KEYS = [
   'id', 'make_id', 'family', 'model', 'full_name', 'aliases', 'vessel_type',
   'hull_configuration', 'first_year', 'last_year', 'prefill_holds', 'prominence',
