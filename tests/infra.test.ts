@@ -58,7 +58,15 @@ function writeReleaseDir(dir: string, snapshot: CatalogSnapshotV1): void {
             secret_model: LEAK_MARKER,
             dims: { ...model.dims, secret_dim: LEAK_MARKER },
             variants: (model.variants ?? []).map((v, idx) =>
-              idx === 0 ? { ...v, secret_variant: LEAK_MARKER, dims: { ...v.dims, secret_vdim: LEAK_MARKER } } : v),
+              idx === 0
+                ? {
+                    ...v,
+                    display_primary: 'Beneteau Oceanis 40',
+                    display_secondary: v.name,
+                    secret_variant: LEAK_MARKER,
+                    dims: { ...v.dims, secret_vdim: LEAK_MARKER },
+                  }
+                : v),
           }
         : model),
     redirects: snapshot.redirects.map((r, idx) => (idx === 0 ? { ...r, secret_redirect: LEAK_MARKER } : r)),

@@ -94,6 +94,8 @@
         "variant_type": {"type": "string"},
         "first_year": {"type": "integer"},
         "last_year": {"type": "integer"},
+        "display_primary": {"type": "string", "minLength": 1},
+        "display_secondary": {"type": "string", "minLength": 1},
         "dims": {"$ref": "#/definitions/dimensions"},
         "prefill_holds": {
           "description": "Measurements visible for reference only. Consumers must exclude them from automatic prefill.",

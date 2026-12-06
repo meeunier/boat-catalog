@@ -91,8 +91,18 @@ export interface ModelSuggestion {
   /** The model designation as published, for example `Sundancer 320` or `R-31 CB`. */
   name: string;
   fullName: string | null;
-  /** Full label for display, including the configuration name on inline variant rows. */
+  /**
+   * Full plain-text label for display, `<input>` values and screen readers.
+   * Always equals `primaryLabel` when `secondaryLabel` is `null`, or `primaryLabel + ' ' + secondaryLabel`.
+   */
   displayName: string;
+  /** Primary (bold) entity label, always non-empty and free of doubled leading builder names. */
+  primaryLabel: string;
+  /**
+   * Optional secondary (regular/muted) configuration qualifier on inline variant rows.
+   * `null` on base rows, grouped rows, and non-splittable variants (for example `Targa 35+`).
+   */
+  secondaryLabel: string | null;
   vesselType: VesselType;
   firstYear: number | null;
   lastYear: number | null;
@@ -256,6 +266,8 @@ interface ModelEntry {
   bonus: number;
   familyKey: string | null;
   displayName: string;
+  primaryLabel: string;
+  secondaryLabel: string | null;
   loaValues: number[];
 }
 
@@ -317,31 +329,245 @@ function modelLabels(model: SnapshotModel, make: SnapshotMake): { all: PreparedT
 }
 
 const VARIANT_UNITS = new Set(['hp', 'kw', 'ft', 'in', 'm', 'cm', 'mm', 'lb', 'lbs', 'kg', 'gal', 'l']);
+/** Pontoon tube-package codes (`23-2.75 (2018)`, `27UD-3.0+ (2018)`, `25x925S-Twin-3.0+ (2025)`) are qualifiers, not model rewrites. */
+const TUBE_PACKAGE_CODE = /^\d+[a-z]*(?:x\d+[a-z]*)?(?:-[a-z]+)*[- ]\d+\.\d+\+?(?![a-z])/i;
+const MODEL_YEAR_TOKEN = /^(?:19|20)\d{2}$/;
+
+function collapseDoubledMake(text: string, makeName: string): string {
+  const make = makeName.trim();
+  let out = text.trim();
+  if (!make) return out;
+  const doubled = `${make} ${make}`.toLowerCase();
+  while (out.toLowerCase().startsWith(`${doubled} `) || out.toLowerCase() === doubled) {
+    out = out.slice(make.length + 1).trimStart();
+  }
+  return out;
+}
+
+function cleanSecondary(text: string): string | null {
+  const cleaned = text.replace(/^[,;:\s\u2014\u2013-]+/, '').trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function composeDisplayName(primaryLabel: string, secondaryLabel: string | null): string {
+  return secondaryLabel ? `${primaryLabel} ${secondaryLabel}` : primaryLabel;
+}
+
+function withMakeIfMissing(text: string, makeName: string): string {
+  const trimmed = text.trim();
+  const raw = startsWithWords(trimmed, makeName) ? trimmed : `${makeName} ${trimmed}`.trim();
+  return collapseDoubledMake(raw, makeName);
+}
+
+/**
+ * Strip a leading token prefix from `text` while preserving original casing/punctuation.
+ * Marks `attached: true` when the prefix is glued to the next token (`Targa 35+`, `T250S`,
+ * `34-III`) so callers keep attached designations unsplit.
+ */
+function stripLeadingTokenPrefix(
+  text: string,
+  prefix: string,
+): { attached: boolean; head: string; tail: string } | null {
+  const pTokens = prepare(prefix).tokens;
+  const tTokens = prepare(text).tokens;
+  if (pTokens.length === 0 || tTokens.length < pTokens.length) return null;
+  if (!pTokens.every((token, index) => tTokens[index] === token)) return null;
+  let end = -1;
+  for (let i = 1; i <= text.length; i++) {
+    const sub = prepare(text.slice(0, i)).tokens;
+    if (sub.length === pTokens.length && pTokens.every((token, index) => sub[index] === token)) {
+      end = i;
+      break;
+    }
+  }
+  if (end === -1) return null;
+  while (end < text.length && /[\u0300-\u036f]/.test(text.charAt(end))) end++;
+  const remainder = text.slice(end);
+  if (remainder.length > 0 && (!/^[\s,;:\u2014\u2013-]/.test(remainder) || /^-[A-Za-z0-9]/.test(remainder))) {
+    return { attached: true, head: text.slice(0, end), tail: remainder };
+  }
+  return {
+    attached: false,
+    head: text.slice(0, end).trim(),
+    tail: remainder.replace(/^[,;:\s\u2014\u2013-]+/, '').trim(),
+  };
+}
+
+function stripRepeatedModelPrefix(tail: string, modelName: string): string | null {
+  let current = tail;
+  for (let pass = 0; pass < 2; pass++) {
+    const stripped = stripLeadingTokenPrefix(current, modelName);
+    if (stripped && !stripped.attached && stripped.tail) current = stripped.tail;
+    else break;
+  }
+  return cleanSecondary(current);
+}
+
+interface ResolvedVariantLabels {
+  primaryLabel: string;
+  secondaryLabel: string | null;
+  displayName: string;
+  /** True when the variant replaces/rewrites the parent model designation rather than appending to it. */
+  isRewrite: boolean;
+  /** True when `variant.name` began with the model designation (non-unit). */
+  startsWithModel: boolean;
+}
+
+function resolveVariantLabels(parent: ModelEntry, variant: SnapshotVariant): ResolvedVariantLabels {
+  const { model, make } = parent;
+  const name = variant.name.trim();
+
+  // Explicit build-time overrides from the catalog snapshot take precedence over heuristics.
+  const overridePrimary = variant.display_primary?.trim();
+  const overrideSecondary = variant.display_secondary?.trim();
+  if (overridePrimary) {
+    const primaryLabel = collapseDoubledMake(overridePrimary, make.name);
+    const secondaryLabel = overrideSecondary ? cleanSecondary(overrideSecondary) : null;
+    return {
+      primaryLabel,
+      secondaryLabel,
+      displayName: composeDisplayName(primaryLabel, secondaryLabel),
+      isRewrite: true,
+      startsWithModel: false,
+    };
+  }
+  if (overrideSecondary) {
+    const secondaryLabel = cleanSecondary(overrideSecondary);
+    return {
+      primaryLabel: parent.primaryLabel,
+      secondaryLabel,
+      displayName: composeDisplayName(parent.primaryLabel, secondaryLabel),
+      isRewrite: false,
+      startsWithModel: false,
+    };
+  }
+
+  const nameTokens = prepare(name).tokens;
+  const modelTokens = prepare(model.model).tokens;
+  const makeModel = withMakeIfMissing(model.model, make.name);
+
+  // A configuration such as "30 hp" does not begin with the model designation "30".
+  const isNumericUnit = modelTokens.length === 1 && /^\d/.test(modelTokens[0]!) && nameTokens[0] === modelTokens[0]
+    && VARIANT_UNITS.has(nameTokens[1] ?? '');
+
+  // 1. Variant starts with the parent's full display name or `<make/alias> <model>`.
+  for (const prefix of [parent.primaryLabel, makeModel, ...(make.aliases ?? []).map((alias) => `${alias} ${model.model}`)]) {
+    const stripped = stripLeadingTokenPrefix(name, prefix);
+    if (!stripped) continue;
+    if (stripped.attached || !stripped.tail) {
+      const primaryLabel = collapseDoubledMake(name, make.name);
+      return { primaryLabel, secondaryLabel: null, displayName: primaryLabel, isRewrite: true, startsWithModel: false };
+    }
+    const primaryLabel = collapseDoubledMake(stripped.head, make.name);
+    const secondaryLabel = stripRepeatedModelPrefix(stripped.tail, model.model);
+    return {
+      primaryLabel,
+      secondaryLabel,
+      displayName: composeDisplayName(primaryLabel, secondaryLabel),
+      isRewrite: false,
+      startsWithModel: false,
+    };
+  }
+
+  // 2. Variant starts with the model designation (`22 Spyder`, `36, fin keel`, `35+`).
+  if (!isNumericUnit) {
+    const stripped = stripLeadingTokenPrefix(name, model.model);
+    if (stripped) {
+      if (stripped.attached || !stripped.tail) {
+        const primaryLabel = withMakeIfMissing(name, make.name);
+        return { primaryLabel, secondaryLabel: null, displayName: primaryLabel, isRewrite: true, startsWithModel: true };
+      }
+      const primaryLabel = withMakeIfMissing(stripped.head, make.name);
+      const secondaryLabel = stripRepeatedModelPrefix(stripped.tail, model.model);
+      return {
+        primaryLabel,
+        secondaryLabel,
+        displayName: composeDisplayName(primaryLabel, secondaryLabel),
+        isRewrite: false,
+        startsWithModel: true,
+      };
+    }
+  }
+
+  // 3. Genuine model-number / designation rewrites (`282 Express Fisherman - single Jackshaft`,
+  //    `AX/E 22 (electric)`, `Top Fish TF-168`, `AV28S — ...`), guarded against tube-package codes
+  //    and leading measurement-unit qualifiers (`57 ft length`, `30 hp outboard`).
+  if (!isNumericUnit && !TUBE_PACKAGE_CODE.test(name)) {
+    const beforeParen = name.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    const bpTokens = prepare(beforeParen).tokens;
+    const isLeadingUnit = /^\d/.test(bpTokens[0] ?? '') && VARIANT_UNITS.has(bpTokens[1] ?? '');
+    const modelNum = modelTokens.find((token) => /^\d/.test(token) && !MODEL_YEAR_TOKEN.test(token));
+    const variantFirstNum = bpTokens.find((token) => /^\d/.test(token) && !MODEL_YEAR_TOKEN.test(token));
+    const sharesTailWords = modelTokens.length >= 2 && modelTokens.slice(1).every((token) => bpTokens.includes(token));
+    const compactModel = compactKey(model.model);
+    const isLeadingYear = MODEL_YEAR_TOKEN.test(bpTokens[0] ?? '');
+    const isRewrite = !isLeadingUnit && !isLeadingYear && (
+      (modelNum !== undefined && variantFirstNum !== undefined && modelNum !== variantFirstNum && sharesTailWords)
+      || (compactModel.length >= 3 && compactKey(beforeParen).startsWith(compactModel) && !startsWithWords(beforeParen, model.model))
+      || (modelNum !== undefined && beforeParen.includes(`/${modelNum}`))
+      || (modelTokens.length >= 2 && bpTokens[0] === modelTokens[0] && modelNum !== undefined && bpTokens.includes(modelNum))
+      || (modelNum !== undefined && bpTokens.indexOf(modelNum) > 0 && beforeParen.includes('/'))
+    );
+
+    if (isRewrite) {
+      const sepMatch = /^(.+?)\s+[\u2014\u2013-]\s+(.+)$/.exec(name);
+      if (sepMatch) {
+        const primaryLabel = withMakeIfMissing(sepMatch[1]!, make.name);
+        const secondaryLabel = cleanSecondary(sepMatch[2]!);
+        return {
+          primaryLabel,
+          secondaryLabel,
+          displayName: composeDisplayName(primaryLabel, secondaryLabel),
+          isRewrite: true,
+          startsWithModel: false,
+        };
+      }
+      const primaryLabel = withMakeIfMissing(name, make.name);
+      return { primaryLabel, secondaryLabel: null, displayName: primaryLabel, isRewrite: true, startsWithModel: false };
+    }
+  }
+
+  // 4. Standard qualifier suffix (`Deep draft`, `Shoal draft`, `30 hp outboard`, `23-2.75 (2018)`).
+  const secondaryLabel = cleanSecondary(name);
+  return {
+    primaryLabel: parent.primaryLabel,
+    secondaryLabel,
+    displayName: composeDisplayName(parent.primaryLabel, secondaryLabel),
+    isRewrite: false,
+    startsWithModel: false,
+  };
+}
 
 function variantEntry(parent: ModelEntry, variant: SnapshotVariant): ModelEntry {
   const { model, make } = parent;
   const name = variant.name.trim();
-  const nameTokens = prepare(name).tokens;
-  const modelTokens = prepare(model.model).tokens;
-  const fullPrefix = [parent.displayName, ...[make.name, ...(make.aliases ?? [])].map((builder) => `${builder} ${model.model}`)]
-    .find((prefix) => startsWithWords(name, prefix));
-  // A configuration such as "30 hp" does not begin with the model designation "30".
-  const startsWithModel = !fullPrefix && startsWithWords(name, model.model)
-    && !(modelTokens.length === 1 && /^\d/.test(modelTokens[0]!) && VARIANT_UNITS.has(nameTokens[1] ?? ''));
-  const prefixLength = fullPrefix ? prepare(fullPrefix).tokens.length : startsWithModel ? modelTokens.length : 0;
-  const tail = prefixLength ? nameTokens.slice(prefixLength).join(' ') : name;
-  const displayName = fullPrefix ? name : startsWithModel ? `${make.name} ${name}` : `${parent.displayName} ${name}`.trimEnd();
+  const resolved = resolveVariantLabels(parent, variant);
+  const tail = resolved.secondaryLabel ?? name;
+  const withoutMake = stripLeadingTokenPrefix(resolved.displayName, make.name);
+  const modelLabel = resolved.isRewrite
+    ? (withoutMake && !withoutMake.attached && withoutMake.tail ? withoutMake.tail : resolved.displayName)
+    : resolved.startsWithModel
+      ? name
+      : `${model.model} ${tail}`.trimEnd();
+  const extraAliases = resolved.isRewrite
+    ? (resolved.startsWithModel ? [name] : [`${model.model} ${tail}`.trimEnd(), name])
+    : (variant.display_primary || variant.display_secondary ? [`${model.model} ${name}`.trimEnd(), name] : []);
   const { all: labels, global: globalLabels } = modelLabels({
     ...model,
-    model: startsWithModel ? name : `${model.model} ${tail}`.trimEnd(),
-    full_name: displayName,
-    aliases: (model.aliases ?? []).map((alias) => `${alias} ${tail}`.trimEnd()),
+    model: modelLabel,
+    full_name: resolved.displayName,
+    aliases: [
+      ...(model.aliases ?? []).map((alias) => `${alias} ${tail}`.trimEnd()),
+      ...extraAliases,
+    ],
   }, make);
   const loa = overridesGroup(variant.dims, 'loa') ? variant.dims.loa_ft : model.dims.loa_ft;
   return {
     ...parent,
     variant,
-    displayName,
+    displayName: resolved.displayName,
+    primaryLabel: resolved.primaryLabel,
+    secondaryLabel: resolved.secondaryLabel,
     labels,
     haystack: haystackOf(labels),
     globalLabels,
@@ -474,6 +700,8 @@ function toSuggestion(entry: ModelEntry, score: number, matchedLabel: string | n
     name: model.model,
     fullName: model.full_name ?? null,
     displayName: entry.displayName,
+    primaryLabel: entry.primaryLabel,
+    secondaryLabel: entry.secondaryLabel,
     vesselType: model.vessel_type,
     firstYear: model.first_year ?? null,
     lastYear: model.last_year ?? null,
@@ -664,6 +892,11 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
     const { all: labels, global: globalLabels } = modelLabels(model, makeEntry.make);
     const loaValues = [model.dims.loa_ft, ...(model.variants ?? []).map((variant) => variant.dims.loa_ft)]
       .filter((value): value is number => typeof value === 'number');
+    const primaryLabel = collapseDoubledMake(
+      model.full_name?.trim()
+        || (startsWithWords(model.model, makeEntry.make.name) ? model.model.trim() : `${makeEntry.make.name} ${model.model}`.trim()),
+      makeEntry.make.name,
+    );
     const entry: ModelEntry = {
       model,
       make: makeEntry.make,
@@ -673,8 +906,9 @@ export function createVesselCatalog(snapshot: CatalogSnapshotV1): VesselCatalog 
       globalHaystack: globalLabels === labels ? '' : haystackOf(globalLabels),
       bonus: prominenceBonus(modelProminence(model, makeEntry.make)),
       familyKey: model.family ? slugify(model.family) : null,
-      displayName: model.full_name
-        ?? (startsWithWords(model.model, makeEntry.make.name) ? model.model : `${makeEntry.make.name} ${model.model}`),
+      displayName: primaryLabel,
+      primaryLabel,
+      secondaryLabel: null,
       loaValues,
     };
     models.set(model.id, entry);
