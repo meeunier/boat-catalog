@@ -1,5 +1,11 @@
 # Boat Catalog Data Changelog
 
+## 2026.12.07-b0987b862fab (2026-12-07)
+
+Previous release: `2026.12.02-06b8337a163e`.
+
+Standardized search labels for 3,592 variants across 2,067 models. Model and variant IDs, specifications, and redirects are unchanged.
+
 ## 2026.12.02-06b8337a163e (2026-12-02)
 
 Previous release: `2026.12.02-0063d5de5d49`.
